@@ -1,23 +1,27 @@
 /**
- * Reads one unit: known facts that rest on it are judged, new ones are written and reviewed. What comes out is recorded all
+ * Reads one whole unit: known facts that rest on it are judged, new ones are written and reviewed. What comes out is recorded all
  * at once at the end, so a unit that fails halfway leaves nothing behind and is simply read again.
  */
 import type { NotedUnit } from "../types.ts";
 import type { WrittenFact } from "./answers.ts";
 import { compareWithCode, type Judged, writeFacts } from "./compare.ts";
-import { isSameText, newFactId, reworded, tidyFact, tidyWhy } from "./fact-text.ts";
-import { currentText, doubt, plainFact, type Reading, tell } from "./reading.ts";
+import { isSameButPlace, newFactId, reworded, tidyFact, tidyWhy } from "./fact-text.ts";
+import { currentText, doubt, plainFact, type Reading, tell, type ToldFact } from "./reading.ts";
 import { inPartsThatFit, type Part, partsOf } from "./parts.ts";
 import { reviewNewFacts } from "./review-new.ts";
 
-const MOST_EVIDENCE_FILES = 12;
+export const MOST_EVIDENCE_FILES = 12;
 
 export async function readUnit(reading: Reading, unit: NotedUnit): Promise<void> {
   const known = knownFactsAt(reading, unit);
   await inPartsThatFit(reading, async () => {
     const { judged, written } = await readParts(reading, unit, known);
     recordVerdicts(reading, unit, judged);
-    recordNew(reading, unit, written);
+    recordNew(
+      reading,
+      unit,
+      written.filter((fact) => isFromHere(reading, unit, fact)),
+    );
     // Facts the model said nothing about are looked at again later in this run.
     for (const id of known) if (!judged.has(id)) reading.lookAgain.set(id, []);
     unit.state = "read";
@@ -42,6 +46,12 @@ async function readParts(reading: Reading, unit: Part, known: string[]) {
     written.push(...(await reviewNewFacts(reading, part, fresh, texts)));
   }
   return { judged, written };
+}
+
+/** False for a fact that rests only on the files every question comes with. Those are read as a unit of their own. */
+function isFromHere(reading: Reading, unit: NotedUnit, { files }: WrittenFact): boolean {
+  const { shared } = reading.plan;
+  return files.length === 0 || files.some((path) => unit.files.includes(path) || !shared.includes(path));
 }
 
 /** Known facts this unit has to answer for: found here before, or most likely to be here. */
@@ -89,14 +99,14 @@ function recordPresent(
     also: before?.also ?? reading.homes.get(id)?.also ?? [],
   };
   const why = tidyWhy(judged.why);
-  if (!now || isSameText(text, now)) {
+  if (!now || isSameButPlace(text, now)) {
     if (before) before.checked = true;
     else tell(reading, { id, fact: text, change: "same", why: "", ...evidence });
     return;
   }
   const onlyWords = judged.verdict === "wording" ? reworded(text, now) : null;
   if (before) {
-    const change = before.change === "new" ? "new" : "meaning";
+    const change = changeAfter(before.change, onlyWords !== null);
     tell(reading, {
       ...before,
       ...evidence,
@@ -114,6 +124,12 @@ function recordPresent(
       ...evidence,
     });
   }
+}
+
+/** What a fact counts as when it is corrected once more in the same run. */
+function changeAfter(before: ToldFact["change"], isOnlyWording: boolean): ToldFact["change"] {
+  if (before === "new") return "new";
+  return isOnlyWording && before !== "meaning" ? "wording" : "meaning";
 }
 
 export function recordNew(

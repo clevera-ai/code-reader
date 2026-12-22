@@ -91,6 +91,11 @@ export function isSameText(one: Fact, other: Fact): boolean {
   return comparable(one) === comparable(other) && prose(one) === prose(other);
 }
 
+/** The same but for where it is filed. A screen with a new name makes no fact about it wrong; steps that name it do change. */
+export function isSameButPlace(one: Fact, other: Fact): boolean {
+  return isSameText(one, { ...other, area: one.area, screen: one.screen, route: one.route });
+}
+
 /**
  * The known fact with only its prose replaced, for a change of wording. Null when the new prose brings other numbers or
  * steps: that is a change of meaning, whatever the model called it.

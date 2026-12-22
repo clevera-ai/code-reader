@@ -58,6 +58,8 @@ export async function startReading(start: Start): Promise<{ reading: Reading; re
     guesses: new Map(),
     unchecked: new Set(notes?.unchecked),
     diffs: new Map(),
+    unitChanges: new Map(),
+    hasOldCode: start.oldCode !== null,
   };
   if (notes) takeNotes(reading, notes, start.oldCode);
   for (const fact of start.gone) {
@@ -129,12 +131,8 @@ function unitsOf(snapshot: Snapshot, plan: ReadingPlan, before: Notes | null): N
 function takeNotes(reading: Reading, notes: Notes, oldCode: Snapshot | null): void {
   const moved = movedFiles(reading.snapshot, notes);
   const old = oldCode && new OldCode(oldCode, reading.snapshot, moved);
-  if (old) dropNeedlessFiles(reading, notes, old);
-  for (const before of notes.units) {
-    const unit = reading.units.get(before.id);
-    if (!unit || before.state !== "read") continue;
-    if (hasSameContent(unit, before) || old?.isOnlyReformatted(unit, before)) unit.state = "read";
-  }
+  if (old) findChanges(reading, notes, old);
+  else keepUnchangedUnits(reading, notes);
   for (const [id, evidence] of Object.entries(notes.evidence)) {
     if (!reading.known.has(id)) continue;
     const home = homeNow(reading, evidence, moved);
@@ -143,8 +141,6 @@ function takeNotes(reading: Reading, notes: Notes, oldCode: Snapshot | null): vo
   }
   for (const fact of notes.gone) if (!reading.known.has(fact.id)) reading.gone.set(fact.id, fact);
   for (const id of notes.unsettled) if (reading.homes.has(id)) reading.lookAgain.set(id, []);
-  if (!old) return;
-  for (const [path, diff] of old.diffs()) reading.diffs.set(path, diff);
   // Facts that name a changed file as their source, though it isn't in their own unit.
   for (const [id, home] of reading.homes) {
     const changes = home.files
@@ -154,18 +150,25 @@ function takeNotes(reading: Reading, notes: Notes, oldCode: Snapshot | null): vo
   }
 }
 
-function dropNeedlessFiles(reading: Reading, notes: Notes, old: OldCode): void {
-  const uses = new Map<string, number>();
-  const count = (path: string, by: number) => uses.set(path, (uses.get(path) ?? 0) + by);
-  for (const { files } of reading.units.values()) for (const path of files) count(path, 1);
+/** Without the old code, a unit in which anything changed is read again as a whole. */
+function keepUnchangedUnits(reading: Reading, notes: Notes): void {
   for (const before of notes.units) {
     const unit = reading.units.get(before.id);
-    if (!unit) continue;
-    const files = old.withoutNeedlessFiles(unit, before, (path) => uses.get(path)! > 1);
-    if (files.length === unit.files.length) continue;
-    for (const path of unit.files) if (!files.includes(path)) count(path, -1);
-    const [noted] = noteUnits([{ id: unit.id, name: unit.name, files }], reading.snapshot);
-    reading.units.set(unit.id, noted!);
+    if (unit && before.state === "read" && hasSameContent(unit, before)) unit.state = "read";
+  }
+}
+
+/** With the old code, only what changed is read; a unit without a change in it is done. */
+function findChanges(reading: Reading, notes: Notes, old: OldCode): void {
+  for (const [path, diff] of old.diffs) reading.diffs.set(path, diff);
+  const read = notes.units.filter(({ state }) => state === "read");
+  const wasRead = new Set(read.flatMap(({ files }) => files));
+  const filesBefore = new Map(read.map(({ id, files }) => [id, files]));
+  for (const unit of reading.units.values()) {
+    const changes = old.changesIn(unit.files, filesBefore.get(unit.id) ?? [], wasRead);
+    if (!changes) continue;
+    reading.unitChanges.set(unit.id, changes);
+    if (changes.length === 0) unit.state = "read";
   }
 }
 
@@ -220,7 +223,9 @@ function takeSaved(reading: Reading, saved: SavedReading, moved: Map<string, str
       reading.units.get(unit)?.state === "read" &&
       !reading.told.has(id) &&
       !reading.doubts.has(id) &&
-      !reading.lookAgain.has(id)
+      !reading.lookAgain.has(id) &&
+      // When only a change was read, the facts it doesn't touch were not asked about.
+      !reading.unitChanges.has(unit)
     ) {
       reading.lookAgain.set(id, []);
     }

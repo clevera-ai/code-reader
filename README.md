@@ -79,7 +79,7 @@ Add `preview: true` under `with:` and run the workflow. The run's summary lists 
 | **Who started the run** (GitHub user name), workflow file, run number | Yes | No | Yes, in the identity that GitHub signs |
 | **Progress, counts and AI cost** | Yes | No | Yes |
 
-- **OpenAI** reads the selected files and writes the facts. When code changed, it also gets the lines that were removed. Requests are sent with response storage turned off (`store: false`).
+- **OpenAI** reads the selected files and writes the facts. When code changed, it also gets the lines that were removed or added. Requests are sent with response storage turned off (`store: false`).
 - **Anthropic** never gets your code. It sees the names and sizes of files and folders and the names of your packages, to plan the reading. It sees the facts that passed the safety check, to check them.
 - **Downloads.** The run gets this reader from GitHub and its packages from the npm registry.
 

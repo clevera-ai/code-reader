@@ -6,6 +6,7 @@ import type { Checker } from "../outbound/anthropic.ts";
 import type { OpenAI } from "../outbound/openai.ts";
 import type { RunLimits } from "../run-limits.ts";
 import type { Evidence, Fact, KnownFact, NotedUnit, ReadingPlan, Snapshot } from "../types.ts";
+import type { FileChange } from "../update/what-changed.ts";
 
 /** What this reading says about one fact, known or new. */
 export interface ToldFact extends Evidence {
@@ -59,6 +60,10 @@ export interface Reading {
   readonly unchecked: Set<string>;
   /** What changed in each file since the last finished reading, as a diff; only when the earlier code could be had. */
   readonly diffs: Map<string, string>;
+  /** What changed in each unit that was read before. Units without an entry are read as a whole. */
+  readonly unitChanges: Map<string, FileChange[]>;
+  /** With the old code at hand, only what changed can bring new facts, once a unit was read. */
+  readonly hasOldCode: boolean;
   /** Reports how far a stage is; may save a checkpoint. */
   onProgress(stage: "choosing" | "reading" | "checking", done: number, total: number): void;
 }

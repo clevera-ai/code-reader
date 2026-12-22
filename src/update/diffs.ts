@@ -53,3 +53,22 @@ export function changedText(diff: string): string {
   const lines = diff.split("\n").filter((line) => /^[+-]/.test(line) && !/^(\+\+\+|---) /.test(line));
   return lines.map((line) => line.slice(1)).join("\n");
 }
+
+/** Shorter than this, a line is found nearly everywhere: `});`. */
+const SHORTEST_QUOTE = 4;
+
+/**
+ * Is this one of the lines that were removed or added? A reader who says that a change did something has to name the line;
+ * what it found in code that nobody touched is not news.
+ */
+export function isChangedLine(quote: string, diffs: string[]): boolean {
+  const plain = (text: string) => text.replace(/\s+/g, " ").trim();
+  // The model may copy the sign at the start of the line too.
+  const wanted = plain(quote.replace(/^\s*[+-]/, ""));
+  if (wanted.length < SHORTEST_QUOTE) return false;
+  const lines = diffs.flatMap((diff) => changedText(diff).split("\n")).map(plain);
+  // A quote may run on into the next line, but most of it has to be the changed one.
+  return lines.some(
+    (line) => line.includes(wanted) || (line.length > wanted.length / 2 && wanted.includes(line)),
+  );
+}

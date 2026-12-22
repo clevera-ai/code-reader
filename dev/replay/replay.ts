@@ -30,6 +30,8 @@ export class Replay {
   readonly #oneIn: number;
   readonly #steps: number;
   readonly #clone: string;
+  /** The latest commit that was read completely. */
+  #complete = "";
   #code: Snapshot | null = null;
 
   constructor(clone: string, folder: string, options: { oneIn: number; steps: number; seed: number }) {
@@ -78,19 +80,34 @@ export class Replay {
     const startedAt = Date.now();
     const { clevera, models } = this.world;
     const callsBefore = models.calls;
+    const complete = this.#complete === this.head ? this.head : "";
+    this.judge.remember();
     for (let run = 1; run <= mostRuns; run++) {
       const before = clevera.latest;
       const end = await this.runOnce(commit, options);
+      if (run === 1 && complete !== "" && clevera.latest !== before) await this.#expectNoNoise(complete);
       const isDone = clevera.latest !== before || end.log.includes("already read this version");
       if (!isDone || !clevera.latest?.receipt.complete) {
         if (run === mostRuns) this.expect(false, `${name}: it is finished after ${run} runs\n${end.log}`);
         continue;
       }
       const verdict = await this.judge.judge(commit);
+      this.#complete = commit;
       this.#report(name, commit, verdict, run, models.calls - callsBefore, Date.now() - startedAt);
       return verdict;
     }
     return null;
+  }
+
+  /** With the old code at hand, an update only tells what the change did. */
+  async #expectNoNoise(before: string): Promise<void> {
+    const latest = this.world.clevera.latest!;
+    if (latest.kind !== "update" || this.world.goneCommits.has(before)) return;
+    const noise = await this.judge.noise(latest, before);
+    this.expect(
+      noise.length === 0,
+      `no news about code nobody touched, ${noise.length}: ${noise.slice(0, 4).join(" | ")}`,
+    );
   }
 
   #report(name: string, commit: string, verdict: Verdict, runs: number, calls: number, ms: number): void {

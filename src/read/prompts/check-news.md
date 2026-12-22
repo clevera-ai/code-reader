@@ -1,0 +1,1 @@
+These facts are what a change of the app brought or made different, and two readers who have the code confirmed each. Small news counts too: drop one only when it contradicts a better one, repeats one that is known, or is nothing a customer could ever notice.

@@ -4,7 +4,7 @@
  */
 import { createHash } from "node:crypto";
 import { wordingFor } from "../select/wording.ts";
-import type { NotedUnit, Snapshot, Unit, Wording } from "../types.ts";
+import type { NotedUnit, Snapshot, SourceFile, Unit, Wording } from "../types.ts";
 import { diffOf, isOnlyFormatting } from "./diffs.ts";
 
 /** The name under which changed on-screen text is kept beside the changed files. */
@@ -30,55 +30,68 @@ export function hasSameContent(one: NotedUnit, other: NotedUnit): boolean {
   return one.wording === other.wording && contents(one) === contents(other);
 }
 
-/** Pairs of files of two commits, over moves. */
+/** What changed in one file, as a diff. A file that is new to the reading has all its lines in it as added ones. */
+export interface FileChange {
+  path: string;
+  diff: string;
+}
+
+/** Two commits of the same code, over moves. */
 export class OldCode {
   readonly #old: Snapshot;
   readonly #now: Snapshot;
+  /** Old path → new path. */
+  readonly #moved: Map<string, string>;
   readonly #oldPaths: Map<string, string>;
+  /** Path → diff, for every file that reads differently now or was deleted, and for the text on screen. */
+  readonly diffs: Map<string, string>;
 
-  /** `moved`: old path → new path. */
   constructor(old: Snapshot, now: Snapshot, moved: Map<string, string>) {
     this.#old = old;
     this.#now = now;
+    this.#moved = moved;
     this.#oldPaths = new Map([...moved].map(([from, to]) => [to, from]));
+    this.diffs = this.#allDiffs();
   }
 
   /**
-   * An edited file can bring files along that it uses. When the edit was only layout, nothing new is used, so the unit stays
-   * as it was. Files that are new, or are in no other unit, stay in it.
+   * What changed in the files of a unit since they were read. Null when they were there before and nobody read them: then
+   * the unit is read as a whole. `wasRead`: the files that were read, by their old paths; `before`: the unit's old files.
    */
-  withoutNeedlessFiles(unit: NotedUnit, before: NotedUnit, isElsewhere: (path: string) => boolean): string[] {
-    const oldPathOf = (path: string) => this.#oldPaths.get(path) ?? path;
-    const isAdded = (path: string) => !(oldPathOf(path) in before.hashes);
-    const isUntouched = unit.files.every((path) => isAdded(path) || this.#isSameBarLayout(path, before));
-    if (!isUntouched) return unit.files;
-    return unit.files.filter(
-      (path) => !isAdded(path) || !this.#old.files.has(oldPathOf(path)) || !isElsewhere(path),
-    );
+  changesIn(files: string[], before: string[], wasRead: Set<string>): FileChange[] | null {
+    const isKnown = (path: string) => wasRead.has(this.#oldPathOf(path)) && this.#oldFile(path) !== undefined;
+    const isUnread = (path: string) => this.#oldFile(path) !== undefined && !isKnown(path);
+    if (before.length === 0 && files.some(isUnread) && !files.some(isKnown)) return null;
+    const deleted = before.filter((path) => !this.#now.files.has(this.#moved.get(path) ?? path));
+    const changes: FileChange[] = [];
+    for (const path of [...files, ...deleted]) {
+      const isAdded = files.includes(path) && !isKnown(path);
+      const diff = isAdded ? diffOf(path, "", this.#now.files.get(path)?.text ?? "") : this.diffs.get(path);
+      if (diff !== undefined) changes.push({ path, diff });
+    }
+    return changes;
   }
 
-  /** True when the unit holds the same files as before and every change in them is only layout. */
-  isOnlyReformatted(unit: NotedUnit, before: NotedUnit): boolean {
-    const paths = Object.keys(unit.hashes);
-    if (unit.wording !== before.wording || paths.length !== Object.keys(before.hashes).length) return false;
-    return paths.every((path) => this.#isSameBarLayout(path, before));
+  #oldPathOf(path: string): string {
+    return this.#oldPaths.get(path) ?? path;
   }
 
-  #isSameBarLayout(path: string, before: NotedUnit): boolean {
-    const oldPath = this.#oldPaths.get(path) ?? path;
-    const now = this.#now.files.get(path);
-    if (now !== undefined && now.hash === before.hashes[oldPath]) return true;
-    const old = this.#old.files.get(oldPath);
-    return old !== undefined && now !== undefined && oldPath in before.hashes && isOnlyFormatting(old, now);
+  #oldFile(path: string): SourceFile | undefined {
+    return this.#old.files.get(this.#oldPathOf(path));
   }
 
-  /** Path → diff, for every file that is in both commits and reads differently now, and for the text on screen. */
-  diffs(): Map<string, string> {
+  #allDiffs(): Map<string, string> {
     const diffs = new Map<string, string>();
     for (const [path, now] of this.#now.files) {
-      const old = this.#old.files.get(this.#oldPaths.get(path) ?? path);
+      const old = this.#oldFile(path);
       if (!old || old.hash === now.hash || isOnlyFormatting(old, now)) continue;
       diffs.set(path, diffOf(path, old.text, now.text));
+    }
+    // A file that is still there but isn't read any more was not deleted.
+    const notRead = new Set(this.#now.leftOut.map(({ path }) => path));
+    for (const [path, old] of this.#old.files) {
+      if (this.#now.files.has(path) || this.#moved.has(path) || notRead.has(path)) continue;
+      diffs.set(path, diffOf(path, old.text, ""));
     }
     const text = changedScreenText(this.#old.wording, this.#now.wording);
     if (text !== "") diffs.set(SCREEN_TEXT, text);

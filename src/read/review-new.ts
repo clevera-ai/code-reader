@@ -17,7 +17,7 @@ export async function reviewNewFacts(
   let facts = written;
   for (let round = 1; round <= MOST_ROUNDS && facts.length > 0; round++) {
     const answer = await askForReview(reading, unit, facts, alreadyKnown, round);
-    facts = corrected(facts, answer);
+    facts = [...corrected(facts, answer), ...answer.add];
     if (answer.drop.length + answer.fix.length + answer.add.length < MANY_CORRECTIONS) break;
   }
   return facts;
@@ -47,7 +47,7 @@ function askForReview(
 }
 
 /** The facts with the corrections in them. Names the model made up change nothing. */
-export function corrected(facts: WrittenFact[], answer: ReviewAnswer): WrittenFact[] {
+export function corrected(facts: WrittenFact[], answer: Omit<ReviewAnswer, "add">): WrittenFact[] {
   const names = shortNames(facts.map((_, index) => String(index)));
   const dropped = new Set(answer.drop.map(({ ref }) => names.idOf(ref)));
   const fixed = new Map(answer.fix.map(({ ref, fact }) => [names.idOf(ref), fact]));
@@ -56,5 +56,5 @@ export function corrected(facts: WrittenFact[], answer: ReviewAnswer): WrittenFa
     const id = String(index);
     if (!dropped.has(id)) kept.push(fixed.get(id) ?? fact);
   }
-  return [...kept, ...answer.add];
+  return kept;
 }

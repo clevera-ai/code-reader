@@ -1,10 +1,11 @@
 /**
  * Makes sure two ids never describe the same thing. Every new fact is compared with all others that share words with it:
- * known ones, ones that left the code earlier, and other new ones. A model decides whether two say the same; the known
- * fact always keeps its id, and the new one gives it its text or is dropped.
+ * known ones, ones that left the code earlier, and other new ones. A model decides whether two say the same. The known fact
+ * keeps its id and its text, and the new one is dropped; only a known fact that wasn't found in the code takes the new text.
  */
 import type { Evidence, Fact, KnownFact } from "../types.ts";
 import { MATCHES, type MatchesAnswer } from "./answers.ts";
+import { askAboutContested, type Contested } from "./contested.ts";
 import { isSameText, tidyWhy } from "./fact-text.ts";
 import { LikenessIndex, wordsOfFact } from "./likeness.ts";
 import { factLine, fenced, promptFrom } from "./prompt.ts";
@@ -52,7 +53,16 @@ export async function matchNewFacts(reading: Reading): Promise<void> {
   });
   // Marked and merged without a pause between: a checkpoint of the one without the other would lose the match for ever.
   for (const each of compared) each.compared = true;
-  mergeMatches(reading, fresh, matches);
+  const contested = mergeMatches(reading, fresh, matches);
+  const { inDoubt, unanswered } = await askAboutContested(reading, contested);
+  const isOpen = new Set(unanswered.map((each) => each.fresh));
+  for (const each of inDoubt)
+    giveText(reading, each.fresh, reading.known.get(each.id)!, matches.get(each.fresh.id)!);
+  for (const { id, fresh: each } of contested) {
+    if (isOpen.has(each)) continue;
+    addPlace(reading, id, each);
+    reading.told.delete(each.id);
+  }
 
   async function decide(group: Question[]): Promise<void> {
     for (const [id, match] of await askWhichMatch(reading, group)) matches.set(id, match);
@@ -132,21 +142,36 @@ async function askWhichMatch(reading: Reading, group: Question[]): Promise<Map<s
   return matches;
 }
 
-/** In reading order, so that a fact that others were merged into is settled before them. */
-function mergeMatches(reading: Reading, fresh: ToldFact[], matches: Map<string, Match>): void {
+/**
+ * In reading order, so that a fact that others were merged into is settled before them. Gives back the pairs that can't both
+ * be right; until the reader has looked, their new facts count as not compared.
+ */
+function mergeMatches(reading: Reading, fresh: ToldFact[], matches: Map<string, Match>): Contested[] {
   const mergedInto = new Map<string, string>();
+  const contested: Contested[] = [];
   for (const each of fresh) {
     const match = matches.get(each.id);
     if (!match || !reading.told.has(each.id)) continue;
     const target = mergedInto.get(match.id) ?? match.id;
     const known = reading.known.get(target);
     const gone = reading.gone.get(target);
-    if (known) giveToKnown(reading, each, known, match);
-    else if (gone) bringBack(reading, each, gone, match);
-    else if (!addPlace(reading, target, each)) continue;
-    reading.told.delete(each.id);
+    if (known && isContested(reading, known, match)) {
+      each.compared = false;
+      contested.push({ id: target, fresh: each });
+    } else {
+      if (known) giveToKnown(reading, each, known, match);
+      else if (gone) bringBack(reading, each, gone, match);
+      else if (!addPlace(reading, target, each)) continue;
+      reading.told.delete(each.id);
+    }
     mergedInto.set(each.id, target);
   }
+  return contested;
+}
+
+/** Nobody has found the known fact in the code in this reading. */
+function isContested(reading: Reading, known: KnownFact, match: Match): boolean {
+  return match.verdict === "meaning" && !reading.told.has(known.id);
 }
 
 /** The other fact stays, and remembers that this code shows it too. */
@@ -160,12 +185,15 @@ function addPlace(reading: Reading, id: string, fresh: ToldFact): boolean {
 function giveToKnown(reading: Reading, fresh: ToldFact, known: KnownFact, match: Match): void {
   if (addPlace(reading, known.id, fresh)) return;
   const home = reading.homes.get(known.id);
-  const isInDoubt = !home || reading.doubts.has(known.id) || reading.units.get(home.unit)?.state !== "read";
-  if (match.verdict === "same" && !isInDoubt) {
-    reading.homes.set(known.id, { ...home, also: placesOf(home, fresh) });
-    return;
-  }
-  const { unit, files } = isInDoubt ? fresh : home;
+  if (reading.doubts.has(known.id) || !home) giveText(reading, fresh, known, match);
+  else reading.homes.set(known.id, { ...home, also: placesOf(home, fresh) });
+}
+
+/** The known fact wasn't found where it was, and the new one says where it is now, and what it says now. */
+function giveText(reading: Reading, fresh: ToldFact, known: KnownFact, match: Match): void {
+  if (addPlace(reading, known.id, fresh)) return;
+  const home = reading.homes.get(known.id);
+  const { unit, files, checked } = fresh;
   const also = home ? placesOf({ ...home, unit }, fresh) : [];
   const text = plainFact(known);
   if (match.verdict === "same") {
@@ -174,7 +202,6 @@ function giveToKnown(reading: Reading, fresh: ToldFact, known: KnownFact, match:
   }
   // The place names were written by someone who didn't see the known fact; they are not a change.
   const fact = { ...fresh.fact, area: text.area, screen: text.screen, route: text.route || fresh.fact.route };
-  const checked = fresh.checked;
   tell(reading, { id: known.id, fact, change: "meaning", why: match.why, unit, files, also, checked });
 }
 

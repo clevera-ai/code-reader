@@ -62,15 +62,45 @@ export interface FactsAnswer {
 export const FACTS = object({ facts: list(FACT) });
 
 export interface VerdictsAnswer {
-  known: { ref: string; verdict: Verdict; why: string; now: WrittenFact[] }[];
+  known: { ref: string; verdict: Verdict; why: string; changed_line: string; now: WrittenFact[] }[];
   facts: WrittenFact[];
 }
-/** `now` holds one fact when it reads differently now, else nothing. */
+/** `now` holds one fact when it reads differently now, else nothing. `changed_line` is the line of the change that did it. */
 export const VERDICTS = object({
   known: list(
-    object({ ref: text, verdict: oneOf("same", "wording", "meaning", "absent"), why: text, now: list(FACT) }),
+    object({
+      ref: text,
+      verdict: oneOf("same", "wording", "meaning", "absent"),
+      why: text,
+      changed_line: text,
+      now: list(FACT),
+    }),
   ),
   facts: list(FACT),
+});
+
+export interface AddedAnswer {
+  facts: { changed_line: string; fact: WrittenFact }[];
+}
+/** What a change brought, each with the line that brought it. */
+export const ADDED = object({ facts: list(object({ changed_line: text, fact: FACT })) });
+
+export interface AddedReviewAnswer {
+  drop: { ref: string; why: string }[];
+  fix: { ref: string; fact: WrittenFact }[];
+}
+export const ADDED_REVIEW = object({
+  drop: list(object({ ref: text, why: text })),
+  fix: list(object({ ref: text, fact: FACT })),
+});
+
+export interface JoinedAnswer {
+  covered: { ref: string; by: string }[];
+  join: { refs: string[]; fact: WrittenFact }[];
+}
+export const JOINED = object({
+  covered: list(object({ ref: text, by: text })),
+  join: list(object({ refs: list(text), fact: FACT })),
 });
 
 export interface ReviewAnswer {

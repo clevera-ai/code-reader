@@ -34,3 +34,20 @@ export async function inPartsThatFit(reading: Reading, work: () => Promise<void>
     }
   }
 }
+
+/** A unit smaller than this is always shown whole: its files explain each other. */
+const SMALL_UNIT_TOKENS = 12_000;
+
+/** Of a unit, only the files a question is about, also those from elsewhere; the whole unit when it is small. */
+export function viewOf(reading: Reading, unit: Part, paths: string[]): Part {
+  const sizeOf = (path: string) => reading.snapshot.files.get(path)?.tokens ?? 0;
+  const size = unit.files.reduce((sum, path) => sum + sizeOf(path), 0);
+  if (unit.id === SHARED_UNIT) return unit;
+  const own = size < SMALL_UNIT_TOKENS ? unit.files : [];
+  // The files the whole app shares come with every question anyway.
+  const wanted = paths.filter(
+    (path) => reading.snapshot.files.has(path) && !reading.plan.shared.includes(path),
+  );
+  const files = [...new Set([...wanted, ...own])];
+  return { id: unit.id, files: files.length > 0 ? files : unit.files };
+}

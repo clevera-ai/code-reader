@@ -1,0 +1,86 @@
+/**
+ * New facts of an update. The reader is asked only what a change brought, and has to name the changed line for each fact: one
+ * that rests on code nobody touched is dropped here, whatever the model thinks of it. A second look then drops what was
+ * already so before the change.
+ */
+import { changedText, isChangedLine } from "../update/diffs.ts";
+import {
+  ADDED,
+  ADDED_REVIEW,
+  type AddedAnswer,
+  type AddedReviewAnswer,
+  type WrittenFact,
+} from "./answers.ts";
+import { LikenessIndex, wordsOf, wordsOfFact } from "./likeness.ts";
+import type { Part } from "./parts.ts";
+import { fenced, promptFrom, sharedFiles, unitFiles } from "./prompt.ts";
+import { currentText, type Reading, SHARED_UNIT } from "./reading.ts";
+import { corrected } from "./review-new.ts";
+
+/** Known facts from other parts of the app that share words with the change. */
+const KNOWN_ELSEWHERE = 40;
+const LEAST_LIKENESS = 0.3;
+
+/** `files`: the changed files as they are now; `near`: known facts of the units they are in. */
+export async function newsFrom(
+  reading: Reading,
+  files: string[],
+  diffs: string[],
+  near: string[],
+): Promise<WrittenFact[]> {
+  // Lines that were only taken away bring nothing; what they did to known facts is asked elsewhere.
+  if (!diffs.some(hasAddedLines)) return [];
+  const known = [...new Set([...near, ...knownLike(reading, diffs)])];
+  const statements = known.map((id) => currentText(reading, id)!.statement);
+  // The files the whole app shares come with every question anyway.
+  const own = files.filter((path) => !reading.plan.shared.includes(path));
+  const view = { id: own.length > 0 ? "changed files" : SHARED_UNIT, files: own };
+  const answer = await reading.reader.ask<AddedAnswer>({
+    name: "added",
+    rules: promptFrom("reader"),
+    shared: sharedFiles(reading),
+    code: unitFiles(reading, view),
+    ask: promptFrom("added", {
+      change: fenced("change", diffs.join("\n")),
+      known: fenced("facts", statements.join("\n")),
+    }),
+    answer: ADDED,
+    effort: "high",
+  });
+  const founded = answer.facts.filter(({ changed_line }) => isChangedLine(changed_line, diffs));
+  const facts = founded.map(({ fact }) => fact);
+  return facts.length === 0 ? [] : reviewed(reading, view, diffs, facts, statements);
+}
+
+async function reviewed(
+  reading: Reading,
+  view: Part,
+  diffs: string[],
+  facts: WrittenFact[],
+  known: string[],
+): Promise<WrittenFact[]> {
+  const lines = facts.map((fact, index) => `f${index + 1}: ${JSON.stringify(fact)}`);
+  const answer = await reading.reader.ask<AddedReviewAnswer>({
+    name: "added_review",
+    rules: promptFrom("reader"),
+    shared: sharedFiles(reading),
+    code: unitFiles(reading, view),
+    ask: promptFrom("added-review", {
+      change: fenced("change", diffs.join("\n")),
+      facts: fenced("facts", lines.join("\n")),
+      known: fenced("facts", known.join("\n")),
+    }),
+    answer: ADDED_REVIEW,
+    effort: "high",
+  });
+  return corrected(facts, answer);
+}
+
+/** `+++` only names the file. */
+const hasAddedLines = (diff: string): boolean => /^\+(?!\+\+ )/m.test(diff);
+
+function knownLike(reading: Reading, diffs: string[]): string[] {
+  const index = new LikenessIndex([...reading.known.values()], wordsOfFact);
+  const words = wordsOf(diffs.map(changedText).join("\n"));
+  return index.like(words, KNOWN_ELSEWHERE, LEAST_LIKENESS, "item").map(({ item }) => item.id);
+}

@@ -9,7 +9,8 @@ import type { Evidence } from "../types.ts";
 import type { WrittenFact } from "./answers.ts";
 import { compareWithCode, type Judged } from "./compare.ts";
 import { likelyPlaces } from "./likely-places.ts";
-import { inPartsThatFit, partsOf } from "./parts.ts";
+import { inPartsThatFit, partsOf, viewOf } from "./parts.ts";
+import { placesItWentTo } from "./moved-text.ts";
 import { recordNew, recordVerdicts } from "./read-unit.ts";
 import { askSafely } from "./read-units.ts";
 import { type Reading, waitingUnits } from "./reading.ts";
@@ -21,15 +22,22 @@ const GUESSED_PLACES = 2;
 /** Of the changes that are shown with the facts they may touch. */
 const MOST_CHANGE_CHARACTERS = 80_000;
 
+interface AskAgain {
+  /** What the checker wants to know. */
+  questions?: { id: string; question: string }[];
+  /** Files to show beside those the facts rest on. */
+  files?: string[];
+}
+
 /**
- * Asks the reader about known facts in one unit, all of its code in view. `questions` are what the checker wants to know.
- * False: there was no answer.
+ * Asks the reader about known facts in one unit. The first time it sees the files they rest on; when it didn't find a fact
+ * there, or has questions to answer, the whole unit. False: there was no answer.
  */
 export async function askAgain(
   reading: Reading,
   unitId: string,
   ids: string[],
-  questions: { id: string; question: string }[] = [],
+  { questions = [], files = [] }: AskAgain = {},
 ): Promise<boolean> {
   const unit = reading.units.get(unitId);
   if (!unit || ids.length === 0) return true;
@@ -39,11 +47,16 @@ export async function askAgain(
   }
   const changes = [...new Set(ids.flatMap((id) => reading.shownChanges.get(id) ?? []))];
   return askSafely(reading, async () => {
-    const wantNew = questions.length > 0;
+    // An answer to the checker may be a new fact, but not in an update, where it would be about code nobody touched.
+    const wantNew = questions.length > 0 && !reading.hasOldCode;
+    const isWhole =
+      questions.length > 0 || ids.some((id) => reading.doubts.has(id) || !reading.homes.has(id));
+    const paths = [...files, ...ids.flatMap((id) => reading.homes.get(id)?.files ?? [])];
+    const view = isWhole ? unit : viewOf(reading, unit, paths);
     await inPartsThatFit(reading, async () => {
       const judged = new Map<string, Judged>();
       const fresh: WrittenFact[] = [];
-      for (const part of partsOf(reading, unit)) {
+      for (const part of partsOf(reading, view)) {
         const open = ids.filter((id) => (judged.get(id)?.verdict ?? "absent") === "absent");
         if (open.length === 0) break;
         const look = { unit: part, ids: open, wantNew, changes, questions };
@@ -85,7 +98,11 @@ export async function settleDoubts(reading: Reading): Promise<void> {
   if (waitingUnits(reading).length > 0) return;
   const open = openFacts(reading);
   const guesses = await likelyPlaces(reading, open);
-  for (const [id, units] of guesses.units) reading.guesses.set(id, units);
+  const wentTo = placesItWentTo(reading, open);
+  for (const id of open) {
+    const likely = (guesses.units.get(id) ?? []).slice(0, GUESSED_PLACES);
+    reading.guesses.set(id, [...new Set([...(wentTo.get(id) ?? []), ...likely])]);
+  }
   // Every round asks for each fact in one more place, so this ends. A fact that got no answer is left for the next run.
   const unanswered = new Set<string>();
   for (;;) {
@@ -115,9 +132,7 @@ function nextPlace(reading: Reading, id: string): string | undefined {
   const places = [
     { unit: home?.unit, times: TIMES_AT_HOME },
     ...(home?.also ?? []).map((unit) => ({ unit, times: TIMES_ELSEWHERE })),
-    ...(reading.guesses.get(id) ?? [])
-      .slice(0, GUESSED_PLACES)
-      .map((unit) => ({ unit, times: TIMES_ELSEWHERE })),
+    ...(reading.guesses.get(id) ?? []).map((unit) => ({ unit, times: TIMES_ELSEWHERE })),
   ];
   const next = places.find(
     ({ unit, times }) =>

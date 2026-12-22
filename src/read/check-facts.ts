@@ -86,6 +86,7 @@ async function checkPart(reading: Reading, part: Part): Promise<void> {
           part.ids.map((id) => factLine(names.refOf(id), currentText(reading, id)!)).join("\n"),
         ),
         others: othersText(reading, part),
+        news: reading.hasOldCode ? `${promptFrom("check-news")}\n\n` : "",
       }),
       answer: CHECK,
       effort: "medium",
@@ -106,7 +107,7 @@ async function checkPart(reading: Reading, part: Part): Promise<void> {
   const unanswered = new Set<string>();
   for (const [unit, asked] of questions) {
     const ids = [...new Set(asked.map(({ id }) => id))];
-    if (!(await askAgain(reading, unit, ids, asked))) for (const id of ids) unanswered.add(id);
+    if (!(await askAgain(reading, unit, ids, { questions: asked }))) for (const id of ids) unanswered.add(id);
   }
   for (const id of part.ids) {
     const told = reading.told.get(id);
@@ -129,6 +130,8 @@ function addTask(reading: Reading, written: Fact, from: (string | undefined)[]):
     .filter((told) => !!told);
   const fact = tidyFact({ ...written, kind: "task" });
   if (!fact || sources.length === 0) return;
+  // In an update, a task made of known facts was there all along.
+  if (reading.hasOldCode && !sources.some(({ change }) => change === "new")) return;
   const [{ unit }] = sources;
   const files = [...new Set(sources.flatMap((told) => told.files))].slice(0, 12);
   const also = [...new Set(sources.map((told) => told.unit))].filter((other) => other !== unit);

@@ -22,6 +22,8 @@ export class Judge {
   readonly #folder: string;
   readonly #oneIn: number;
   readonly #ids = new Map<string, string>();
+  /** Id → sentence before the latest update. */
+  readonly #said = new Map<string, string>();
   #latest: Snapshot | null = null;
 
   constructor(clevera: FakeClevera, folder: string, oneIn: number) {
@@ -40,6 +42,34 @@ export class Judge {
     const truth = truthOf(await this.#codeOf(result.commit), this.#oneIn);
     const sentences = result.absent.map(({ id }) => this.#sentence(id));
     return sentences.filter((sentence) => truth.has(anchorOf(sentence)));
+  }
+
+  /** Before an update: what is known, to compare with afterwards. */
+  remember(): void {
+    this.#said.clear();
+    for (const [id, { presence }] of this.#clevera.facts) {
+      if (presence === "present") this.#said.set(id, this.#sentence(id));
+    }
+  }
+
+  /**
+   * What an update tells people although nothing about it changed: new facts that no changed line shows, and known ones
+   * called changed while their text is still in the code. `before`: the commit of the last complete reading.
+   */
+  async noise(result: Result, before: string): Promise<string[]> {
+    const old = await readCommit(localArchive(this.#folder), before);
+    const now = await this.#codeOf(result.commit);
+    const isNews = (sentence: string) =>
+      [...now.files].some(([path, { text }]) => {
+        const oldLines = new Set(old.files.get(path)?.text.split("\n"));
+        return text.split("\n").some((line) => line.includes(sentence) && !oldLines.has(line));
+      });
+    return result.changes.flatMap(({ id, change, fact }) => {
+      const sentence = sentenceOf(fact.statement) ?? "";
+      const isNoise =
+        change === "new" ? !isNews(sentence) : change === "meaning" && this.#said.get(id) === sentence;
+      return isNoise ? [`${change}: ${sentence}`] : [];
+    });
   }
 
   /** Only fair after a complete reading. */

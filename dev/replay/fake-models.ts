@@ -1,10 +1,28 @@
 /**
  * Stands in for both AI providers. It sees only what the reader sends, so it can only be right when the reader sent the
  * right files and facts. It also does what real ones do: words things differently every time, is slow, fails, answers
- * nonsense, and turns calls away when there are too many.
+ * nonsense, and turns calls away when there are too many. And it has their habits: it calls a fact changed only because it
+ * would word it differently, and offers facts about code that nobody touched when it is asked what a change brought.
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
+import {
+  blocksIn,
+  isThere,
+  pathOf,
+  lineWith,
+  changedLineWith,
+  knownIn,
+  filesIn,
+  factsIn,
+  matchesIn,
+  renames,
+  touchedBy,
+  renamedBy,
+} from "./questions.ts";
 import { anchorOf, sentenceOf, sentencesIn, statementFor } from "./truth.ts";
+
+/** How often it gives in to a habit. */
+const HABIT = 0.2;
 
 export interface Faults {
   /** Share of calls that end in a server error. */
@@ -28,11 +46,6 @@ export const NO_FAULTS: Faults = {
   checkerIsDown: false,
   outputTokens: 0,
 };
-
-interface Shown {
-  ref: string;
-  fact: Record<string, unknown> & { statement: string };
-}
 
 export class FakeModels {
   faults: Faults = NO_FAULTS;
@@ -119,8 +132,14 @@ export class FakeModels {
         return { facts: this.#newFacts(texts, new Set()) };
       case "compare":
         return this.#compare(texts, ask);
+      case "added":
+        return this.#added(texts, ask);
+      case "added_review":
+        return { drop: [], fix: [] };
+      case "join":
+        return { covered: [], join: [] };
       case "match":
-        return { matches: matchesIn(ask) };
+        return { matches: matchesIn(ask, () => this.#random() < HABIT) };
       case "effects":
         return { facts: touchedBy(ask) };
       case "areas":
@@ -131,47 +150,69 @@ export class FakeModels {
   }
 
   #compare(texts: string[], ask: string): unknown {
-    const text = filesIn(texts.slice(0, -1)).join("\n");
+    const files = filesIn(texts.slice(0, -1));
+    const text = files.join("\n");
     const code = sentencesIn(text, this.oneIn);
     const change = blocksIn(ask, "change").join("\n");
     const known = factsIn(ask).map(({ ref, fact }) => {
       const sentence = sentenceOf(fact.statement) ?? "";
       const now =
         renamedBy(change, sentence) ?? (isThere(text, sentence) ? sentence : code.get(anchorOf(sentence)));
-      if (now === undefined) return { ref, verdict: "absent", why: "This text is no longer shown.", now: [] };
-      const changed = { ...fact, statement: statementFor(now, this.#random), files: [] };
-      if (now !== sentence)
-        return { ref, verdict: "meaning", why: "The text is another one now.", now: [changed] };
-      if (this.#random() < 0.2) return { ref, verdict: "wording", why: "Said more clearly.", now: [changed] };
-      return { ref, verdict: "same", why: "", now: [] };
+      const verdict = (name: string, why: string, line: string, facts: unknown[]) => ({
+        ref,
+        verdict: name,
+        why,
+        changed_line: line,
+        now: facts,
+      });
+      if (now === undefined) return verdict("absent", "This text is no longer shown.", "", []);
+      const file = files.find((each) => each.includes(now));
+      const statement = statementFor(now, this.#random);
+      const changed = { ...fact, statement, files: file ? [pathOf(file)] : [] };
+      if (now !== sentence) {
+        const line = changedLineWith(change, [now, sentence, ...renames(change).flat()]);
+        return verdict("meaning", "The text is another one now.", line, [changed]);
+      }
+      const untouched = lineWith(text, sentence);
+      if (this.#random() < HABIT && change !== "" && !change.includes(untouched)) {
+        return verdict("meaning", "Before says less; after says more.", untouched, [changed]);
+      }
+      if (this.#random() < HABIT) return verdict("wording", "Said more clearly.", "", [changed]);
+      return verdict("same", "", "", []);
     });
     const wantsNew = ask.includes('Then write under "facts"');
-    const seen = [...factsIn(ask).map(({ fact }) => fact.statement), ...blocksIn(ask, "facts")].join("\n");
-    const already = new Set([...seen.matchAll(/"([A-Z][^"\\]+)\\?"/g)].map(([, text]) => anchorOf(text)));
-    return { known, facts: wantsNew ? this.#newFacts(texts, already) : [] };
+    return { known, facts: wantsNew ? this.#newFacts(texts, knownIn(ask)) : [] };
   }
 
-  #newFacts(texts: string[], already: Set<string>): unknown[] {
+  /** What the added lines say, and, as a habit, something about code that was there all along. */
+  #added(texts: string[], ask: string): unknown {
+    const lines = blocksIn(ask, "change")
+      .join("\n")
+      .split("\n")
+      .filter((line) => line.startsWith("+"));
+    const added = sentencesIn(lines.join("\n"), this.oneIn);
+    const facts: unknown[] = [];
+    for (const fact of this.#newFacts(texts, knownIn(ask))) {
+      const sentence = sentenceOf(fact.statement)!;
+      const line = lines.find((each) => each.includes(sentence));
+      const isNews = line !== undefined && added.has(anchorOf(sentence));
+      const untouched = lineWith(filesIn(texts).join("\n"), sentence);
+      if (isNews || this.#random() < HABIT) facts.push({ changed_line: isNews ? line : untouched, fact });
+    }
+    return { facts };
+  }
+
+  #newFacts(texts: string[], already: Set<string>): { statement: string }[] {
     const own = texts.slice(0, -1).findLast((text) => text.startsWith("Read the")) ?? "";
     const code = own.startsWith("Read these files") ? [own] : texts.slice(0, -1);
-    const facts: unknown[] = [];
-    for (const [anchor, sentence] of sentencesIn(filesIn(code).join("\n"), this.oneIn)) {
-      if (already.has(anchor)) continue;
-      facts.push({
-        kind: "message",
-        area: "App",
-        screen: "",
-        route: "",
-        statement: statementFor(sentence, this.#random),
-        steps: [],
-        labels: [],
-        values: [],
-        roles: [],
-        plans: [],
-        available: true,
-        gate: "none",
-        files: ["made/up/path.ts"],
-      });
+    const seen = new Set(already);
+    const facts: { statement: string }[] = [];
+    for (const file of filesIn(code)) {
+      for (const [anchor, sentence] of sentencesIn(file, this.oneIn)) {
+        if (seen.has(anchor)) continue;
+        seen.add(anchor);
+        facts.push(factAbout(statementFor(sentence, this.#random), pathOf(file)));
+      }
     }
     return facts;
   }
@@ -204,6 +245,24 @@ export class FakeModels {
   }
 }
 
+function factAbout(statement: string, path: string) {
+  return {
+    kind: "message",
+    area: "App",
+    screen: "",
+    route: "",
+    statement,
+    steps: [],
+    labels: [],
+    values: [],
+    roles: [],
+    plans: [],
+    available: true,
+    gate: "none",
+    files: [path],
+  };
+}
+
 const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 function send(response: ServerResponse, status: number, body: unknown): void {
@@ -225,68 +284,6 @@ function sendStream(response: ServerResponse, text: string): void {
   response.writeHead(200, { "content-type": "text/event-stream" });
   for (const event of events) response.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
   response.end();
-}
-
-/** The texts between the reader's markers of this name. */
-function blocksIn(text: string, name: string): string[] {
-  const pattern = new RegExp(`<${name} ([0-9a-f]+)>\\n([\\s\\S]*?)\\n</${name} \\1>`, "g");
-  return [...text.matchAll(pattern)].map(([, , inside]) => inside);
-}
-
-/** The whole sentence between quotes or tags, as `sentencesIn` finds it. */
-function isThere(text: string, sentence: string): boolean {
-  if (sentence === "") return false;
-  for (let at = text.indexOf(sentence); at >= 0; at = text.indexOf(sentence, at + 1)) {
-    const after = text.slice(at + sentence.length, at + sentence.length + 2);
-    if (/["'>]/.test(text[at - 1] ?? "") && /^[.!?]?["'<]/.test(after)) return true;
-  }
-  return false;
-}
-
-const filesIn = (texts: string[]): string[] => texts.flatMap((text) => blocksIn(text, "file"));
-
-function factsIn(text: string): Shown[] {
-  const lines = blocksIn(text, "facts").flatMap((block) => block.split("\n"));
-  return lines.flatMap((line) => {
-    const [, ref, json] = /^(f\d+): (\{.*\})$/.exec(line) ?? [];
-    return ref ? [{ ref, fact: JSON.parse(json) }] : [];
-  });
-}
-
-function matchesIn(ask: string): unknown[] {
-  const matches: unknown[] = [];
-  let fresh = { ref: "", sentence: "" };
-  for (const line of blocksIn(ask, "facts").join("\n").split("\n")) {
-    const [, isNew, ref, json] = /^(New )?(n[\d.]+): (\{.*\})$/.exec(line) ?? [];
-    if (!ref) continue;
-    const sentence = sentenceOf(JSON.parse(json).statement) ?? "";
-    if (isNew) fresh = { ref, sentence };
-    else if (fresh.ref !== "" && anchorOf(sentence) === anchorOf(fresh.sentence)) {
-      const verdict = sentence === fresh.sentence ? "same" : "meaning";
-      matches.push({ ref: fresh.ref, same_as: ref, verdict, why: "The text is another one now." });
-      fresh = { ref: "", sentence: "" };
-    }
-  }
-  return matches;
-}
-
-/** A menu item in quotes that a change gives another name: `-  "Clients menu"`, `+  "Customers menu"`. */
-function renames(change: string): [string, string][] {
-  const removed = [...change.matchAll(/^-.*"([A-Z][a-z]+ menu)"/gm)].map(([, name]) => name);
-  const added = [...change.matchAll(/^\+.*"([A-Z][a-z]+ menu)"/gm)].map(([, name]) => name);
-  return removed.length === 1 && added.length === 1 ? [[removed[0], added[0]]] : [];
-}
-
-function touchedBy(ask: string): string[] {
-  const names = renames(blocksIn(ask, "change").join("\n")).map(([before]) => before);
-  return factsIn(ask).flatMap(({ ref, fact }) =>
-    names.some((name) => fact.statement.includes(name)) ? [ref] : [],
-  );
-}
-
-function renamedBy(change: string, sentence: string): string | undefined {
-  const rename = renames(change).find(([before]) => sentence.includes(before));
-  return rename && sentence.replace(rename[0], rename[1]);
 }
 
 export type Handler = (

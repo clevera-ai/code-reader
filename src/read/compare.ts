@@ -12,6 +12,7 @@ import {
   type VerdictsAnswer,
   type WrittenFact,
 } from "./answers.ts";
+import { isChangedLine } from "../update/diffs.ts";
 import { factLine, fenced, promptFrom, sharedFiles, shortNames, unitFiles } from "./prompt.ts";
 import { currentText, type Reading } from "./reading.ts";
 
@@ -21,7 +22,7 @@ export interface Look {
   ids: string[];
   /** Also write what no fact says yet. */
   wantNew: boolean;
-  /** Changes in other files that may touch these facts. */
+  /** Diffs that may touch these facts. With them, a fact only counts as changed when one of their lines changed it. */
   changes?: string[];
   /** What the checker wants to know. */
   questions?: { id: string; question: string }[];
@@ -37,6 +38,8 @@ export interface Compared {
   /** A fact the model gave no usable verdict for is not in here, and nothing is concluded about it. */
   verdicts: Map<string, Judged>;
   written: WrittenFact[];
+  /** Facts said to be changed, but not by any line that changed. */
+  unfounded: Set<string>;
 }
 
 const MOST_FACTS_AT_ONCE = 50;
@@ -44,7 +47,7 @@ const MOST_FACTS_AT_ONCE = 50;
 const MOST_CHANGE_CHARACTERS = 100_000;
 
 export async function compareWithCode(reading: Reading, look: Look): Promise<Compared> {
-  const result: Compared = { verdicts: new Map(), written: [] };
+  const result: Compared = { verdicts: new Map(), written: [], unfounded: new Set() };
   const rounds: string[][] = [];
   for (let start = 0; start < look.ids.length; start += MOST_FACTS_AT_ONCE) {
     rounds.push(look.ids.slice(start, start + MOST_FACTS_AT_ONCE));
@@ -59,6 +62,10 @@ export async function compareWithCode(reading: Reading, look: Look): Promise<Com
   const unanswered = look.ids.filter((id) => !result.verdicts.has(id));
   if (unanswered.length > 0 && unanswered.length <= MOST_FACTS_AT_ONCE) {
     await judge(reading, { ...look, ids: unanswered, wantNew: wantsNew }, look.ids, result);
+  }
+  // Asked twice, and still no line of the change that would have done it: the fact stands as it was.
+  for (const id of result.unfounded) {
+    if (!result.verdicts.has(id)) result.verdicts.set(id, { verdict: "same", why: "", now: null });
   }
   return result;
 }
@@ -75,32 +82,45 @@ async function judge(reading: Reading, look: Look, all: string[], result: Compar
     code: unitFiles(reading, look.unit),
     ask: promptFrom("compare", {
       facts: fenced("facts", lines.join("\n")),
-      change: changeText(reading, look),
+      change: changeText(look),
       questions: questionText(questions.map(({ id, question }) => `${names.refOf(id)}: ${question}`)),
       fresh: look.wantNew ? askForNew(reading, all, look.ids) : 'Leave "facts" empty.',
     }),
     answer: VERDICTS,
     effort: "high",
   });
-  for (const { ref, verdict, why, now } of answer.known) {
+  for (const { ref, verdict, why, changed_line, now } of answer.known) {
     const id = names.idOf(ref);
     const needsText = verdict === "wording" || verdict === "meaning";
     if (!id || result.verdicts.has(id) || (needsText && now.length === 0)) continue;
+    if (needsText && !isFounded(reading, look, id, changed_line)) {
+      result.unfounded.add(id);
+      continue;
+    }
     result.verdicts.set(id, { verdict, why, now: needsText ? now[0] : null });
   }
-  const isUsable = look.ids.some((id) => result.verdicts.has(id));
+  const isUsable = look.ids.some((id) => result.verdicts.has(id) || result.unfounded.has(id));
   if (look.wantNew && isUsable) result.written.push(...answer.facts);
   return isUsable;
 }
 
-function changeText(reading: Reading, look: Look): string {
-  const own = look.unit.files.map((path) => reading.diffs.get(path)).filter((diff) => diff !== undefined);
-  const texts = [...new Set([...own, ...(look.changes ?? [])])];
-  const text = texts.join("\n");
-  if (text === "" || text.length > MOST_CHANGE_CHARACTERS) {
-    return "What changed since then is not shown, so compare every fact with the files in full.";
-  }
-  return `This is what changed since then (- was removed, + was added):\n\n${fenced("change", text)}`;
+/** What was found in this run may be corrected freely; a known fact needs a line that changed it, if changes are shown. */
+function isFounded(reading: Reading, look: Look, id: string, changedLine: string): boolean {
+  const changes = shownChanges(look);
+  const told = reading.told.get(id)?.change;
+  const isNewText = told === "new" || told === "meaning";
+  return changes.length === 0 || isNewText || isChangedLine(changedLine, changes);
+}
+
+function shownChanges(look: Look): string[] {
+  const changes = [...new Set(look.changes)];
+  return changes.join("\n").length > MOST_CHANGE_CHARACTERS ? [] : changes;
+}
+
+function changeText(look: Look): string {
+  const changes = shownChanges(look);
+  if (changes.length === 0) return promptFrom("compare-unknown-change");
+  return promptFrom("compare-change", { change: fenced("change", changes.join("\n")) });
 }
 
 function questionText(questions: string[]): string {

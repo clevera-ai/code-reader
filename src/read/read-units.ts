@@ -4,6 +4,8 @@
  */
 import { ModelError } from "../outbound/model-error.ts";
 import type { Budget } from "../outbound/pace.ts";
+import type { NotedUnit } from "../types.ts";
+import { readChanges, unitsReadTogether } from "./read-changes.ts";
 import { readUnit } from "./read-unit.ts";
 import { type Reading, waitingUnits } from "./reading.ts";
 import { AT_ONCE, forEachTogether } from "./together.ts";
@@ -22,10 +24,10 @@ export async function readUnits(reading: Reading, budget: Budget): Promise<void>
     const affordable = Math.max(1, Math.floor(budget.left / MOST_USD_PER_UNIT));
     reading.onProgress("reading", total - waitingUnits(reading).length, total);
     await forEachTogether(
-      waitingUnits(reading),
-      async (unit) => {
+      jobsFor(reading),
+      async (units) => {
         if (reading.limits.readingIsOver) return;
-        const isRead = await askSafely(reading, () => readUnit(reading, unit));
+        const isRead = await askSafely(reading, () => readJob(reading, units));
         failures = isRead ? 0 : failures + 1;
         if (failures >= FAILURES_IN_A_ROW) reading.limits.stopReading("provider");
         reading.onProgress("reading", total - waitingUnits(reading).length, total);
@@ -33,6 +35,19 @@ export async function readUnits(reading: Reading, budget: Budget): Promise<void>
       Math.min(AT_ONCE, affordable),
     );
   }
+}
+
+/** Units that were read before are read for what changed in them, several at a time; all others whole, one by one. */
+function jobsFor(reading: Reading): NotedUnit[][] {
+  const waiting = waitingUnits(reading);
+  const isChanged = ({ id }: NotedUnit) => reading.unitChanges.has(id);
+  const changed = unitsReadTogether(reading, waiting.filter(isChanged));
+  return [...changed, ...waiting.filter((unit) => !isChanged(unit)).map((unit) => [unit])];
+}
+
+function readJob(reading: Reading, units: NotedUnit[]): Promise<void> {
+  const isChange = reading.unitChanges.has(units[0].id);
+  return isChange ? readChanges(reading, units) : readUnit(reading, units[0]);
 }
 
 /**

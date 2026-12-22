@@ -6,6 +6,7 @@ import type { Budget } from "../outbound/pace.ts";
 import { findEffects } from "../update/effects.ts";
 import { placeAreas } from "./areas.ts";
 import { checkNewAndChanged } from "./check-facts.ts";
+import { joinNews } from "./join-news.ts";
 import { lookAtTouchedFacts, settleDoubts } from "./look-again.ts";
 import { matchNewFacts } from "./match-new.ts";
 import { readUnits } from "./read-units.ts";
@@ -23,6 +24,9 @@ export async function readCode(reading: Reading, budget: Budget): Promise<void> 
   // What a change elsewhere did to facts whose own code is the same.
   await findEffects(reading);
   await lookAtTouchedFacts(reading);
+
+  // News that several files show in parts.
+  await joinNews(reading);
 
   // New facts that are known ones in other words, then known facts whose code was not found.
   await matchNewFacts(reading);

@@ -52,6 +52,12 @@ What is left is a list of units that wait to be read, the most useful first.
 - **Known facts first.** The model gets the unit's files and the facts already known about them. For each one it answers: the same, only worded differently, changed in meaning, or no longer there ([`compare.ts`](../src/read/compare.ts)). That is how a fact keeps its identity and your approval.
 - **Then new facts**, which are held against the code a second time ([`review-new.ts`](../src/read/review-new.ts)).
 
+When a unit was read before and GitHub still has the old code, only the change is read ([`read-changes.ts`](../src/read/read-changes.ts)):
+
+- **Known facts that rest on a changed file** are judged with the difference in view. A fact counts as changed only when the model can name the changed line that made it wrong. Anything else it might say about the fact is ignored, and your approval stays.
+- **New facts** are asked for once for the whole change, and each needs the changed line that brought it ([`news.ts`](../src/read/news.ts)). What was in the code all along is not reported as news.
+- News that several files show in parts becomes one fact ([`join-news.ts`](../src/read/join-news.ts)).
+
 A unit is recorded when all of it is done. One that fails halfway leaves nothing behind and waits for another try.
 
 The questions are Markdown files in [`src/read/prompts/`](../src/read/prompts). The shape of every answer is in [`answers.ts`](../src/read/answers.ts), and an answer of another shape is thrown away.
@@ -63,7 +69,8 @@ The questions are Markdown files in [`src/read/prompts/`](../src/read/prompts). 
 | Question | File |
 |---|---|
 | A menu item got a new name. Which facts from other files mention it? | [`update/effects.ts`](../src/update/effects.ts) |
-| Is this new fact one we know in other words? | [`read/match-new.ts`](../src/read/match-new.ts) |
+| Is this new fact one we know in other words? Then the known one stays as it is. | [`read/match-new.ts`](../src/read/match-new.ts) |
+| A new fact and a known one can't both be right. Which one does the code show? | [`read/contested.ts`](../src/read/contested.ts) |
 | A fact's code isn't where it was. Is it gone, or did it move? | [`read/look-again.ts`](../src/read/look-again.ts) |
 | Do the facts contradict each other? | [`read/check-facts.ts`](../src/read/check-facts.ts) |
 
@@ -99,6 +106,7 @@ A name from your code may be in a fact only when your screens show it. For a com
 | No shared password | [`outbound/github-identity.ts`](../src/outbound/github-identity.ts) | the replay |
 | Your own keys stay in the run | [`outbound/keys.ts`](../src/outbound/keys.ts) | |
 | Later runs read only what changed | [`update/what-changed.ts`](../src/update/what-changed.ts) | the replay |
+| An update reports only what the change did | [`read/read-changes.ts`](../src/read/read-changes.ts), [`read/compare.ts`](../src/read/compare.ts) | the replay |
 | A fact keeps its approval when code moves | [`read/compare.ts`](../src/read/compare.ts), [`read/match-new.ts`](../src/read/match-new.ts) | the replay |
 | A run that ends early is continued | [`notes/checkpoint.ts`](../src/notes/checkpoint.ts) | the replay |
 

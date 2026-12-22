@@ -38,9 +38,11 @@ export async function findEffects(reading: Reading): Promise<void> {
   if (facts.length === 0 || reading.diffs.size === 0) return;
   const index = new LikenessIndex(facts, wordsOfFact);
   const suspicions: Suspicion[] = [];
-  for (const diff of reading.diffs.values()) {
+  for (const [path, diff] of reading.diffs) {
+    // Whatever else is said about the part of the app this file belongs to.
+    const near = facts.filter((fact) => isInUnitWith(reading, fact, path));
     for (const change of piecesOf(diff)) {
-      const touched = candidates(facts, index, change);
+      const touched = [...new Set([...near, ...candidates(facts, index, change)])];
       for (const group of groupsOf(touched, () => 1, FACTS_AT_ONCE))
         suspicions.push({ change, facts: group });
     }
@@ -50,6 +52,11 @@ export async function findEffects(reading: Reading): Promise<void> {
     // Without an answer every candidate is looked at, now or in the next run.
     if (!isAnswered) for (const { id } of suspicion.facts) remember(reading, id, suspicion.change);
   });
+}
+
+function isInUnitWith(reading: Reading, fact: KnownFact, path: string): boolean {
+  const unit = reading.homes.get(fact.id)?.unit ?? "";
+  return reading.unitChanges.get(unit)?.some((change) => change.path === path) ?? false;
 }
 
 /** A long diff goes in several questions; no line of it is left out. */
