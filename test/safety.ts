@@ -29,6 +29,27 @@ const CODE = {
   "ios/TeamViewController.swift": "class TeamViewController { /* Ask Wilhelmina about the grace period */ }",
 };
 
+/** A tool's help, and an internal console command that uses no such library. */
+const TOOL: Record<string, string> = {
+  "go.mod": "module example.com/tool",
+  "cmd/root.go": `package cmd
+import "github.com/spf13/cobra"
+// The nightly_ledger is only for us.
+var root = &cobra.Command{Use: "tool", Long: heredoc.Docf(\`Set %[1]sTOOL_TOKEN%[1]s, see https://wiki.tool.internal\`, "x")}
+func init() { root.Flags().StringVarP(&repo, "repo", "R", "", "Select another repository using the [HOST/]OWNER/REPO format") }
+var hidden_margin = os.Getenv("TOOL_DEBUG_KEY")`,
+  "app/Console/Recount.php":
+    "<?php class Recount { $description = 'Recount seat_total for everyone'; $x = seat_total; }",
+};
+const TOOL_CASES: Record<string, [statement: string, isSafe: boolean]> = {
+  "variable that the help names": ["Set TOOL_TOKEN to sign in.", true],
+  "format that the help shows": ["Select another repository using the [HOST/]OWNER/REPO format.", true],
+  "variable that the help doesn't name": ["Set TOOL_DEBUG_KEY to see more.", false],
+  "name in a comment beside the help": ["The nightly_ledger runs.", false],
+  "name in an internal command": ["It counts seat_total again.", false],
+  "internal link in the help": ["See https://wiki.tool.internal for more.", false],
+};
+
 const FACT: Fact = {
   kind: "action",
   area: "Team",
@@ -127,6 +148,15 @@ export async function checkSafety(): Promise<void> {
   for (const name of Object.keys(WRONG_ADDRESSES)) {
     expect(`dropped as address: ${name}`, wrongRoutes.has(name), true);
   }
+
+  const toolFacts = Object.entries(TOOL_CASES).map(([id, [statement]]) => ({
+    id,
+    fact: { ...FACT, statement },
+    why: "",
+  }));
+  const { safe } = await checkFacts(toolFacts, await snapshotOf(TOOL));
+  for (const [name, [, isSafe]] of Object.entries(TOOL_CASES))
+    expect(`command-line tool: ${name}`, safe.has(name), isSafe);
 
   const labels = ["Send invite", "Up to 10 people", "The invitation was sent", "Buy now"];
   const result = await checkFacts([{ id: "labels", fact: { ...FACT, labels }, why: "" }], snapshot);

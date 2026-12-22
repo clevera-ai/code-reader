@@ -75,6 +75,8 @@ The last question goes to the second model in [`src/outbound/anthropic.ts`](../s
 
 [`src/protect/safety-check.ts`](../src/protect/safety-check.ts) compares every text of every fact with your code. [`src/read/release.ts`](../src/read/release.ts) has a fact that doesn't pass written once more in plain words, and holds it back if that doesn't help.
 
+A name from your code may be in a fact only when your screens show it. For a command-line tool the screen is its help, so [`src/protect/help-text.ts`](../src/protect/help-text.ts) finds the texts that `--help` prints. Console commands of a web framework don't count.
+
 [`src/report/result.ts`](../src/report/result.ts) puts the result together. The receipt in it counts what was read, what was left out, and what waits for the next run. [`src/notes/seal.ts`](../src/notes/seal.ts) locks the notes, with a key that is made from your repository's contents.
 
 ### When a run ends early

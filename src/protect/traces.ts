@@ -195,6 +195,7 @@ export class Traces {
   private lookAtSource(parts: SourceParts): void {
     for (const text of parts.onScreen) this.lookAtShown(text, true);
     for (const text of parts.likelyOnScreen) this.lookAtShown(text, false);
+    for (const text of parts.help) this.lookAtHelp(text);
     for (const comment of parts.comments) {
       const words = wordsInOrder(comment);
       this.commentRows.lookForRows(words, WORDS_IN_A_ROW);
@@ -210,6 +211,12 @@ export class Traces {
       this.ordinaryWords.look(name.toLowerCase());
       if (name.includes(".")) for (const part of name.split(".")) this.codeNames.look(part);
     }
+  }
+
+  /** Customers read and type these names. An address or a link in the help excuses nothing. */
+  private lookAtHelp(text: string): void {
+    for (const name of text.match(CODE_NAME) ?? []) this.shownNames.look(name);
+    this.lookAtShown(text, false);
   }
 
   private lookAtShown(text: string, isCertain: boolean): void {

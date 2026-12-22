@@ -3,6 +3,7 @@
  * The safety check compares facts with each of them: text on screen may be in a fact, the other two may not.
  */
 import { decodeEntities } from "../select/wording-formats.ts";
+import { takeHelpText } from "./help-text.ts";
 import { languageOf, UNKNOWN_COMMENTS } from "../select/languages.ts";
 
 export interface SourceParts {
@@ -11,14 +12,18 @@ export interface SourceParts {
   onScreen: string[];
   /** Texts in quotes that read like something for people. Probably on screen, but nothing proves it. */
   likelyOnScreen: string[];
+  /** What a command-line tool prints as its help. */
+  help: string[];
   /** All the rest, with the texts above taken out. */
   code: string;
 }
 
 export function sourcePartsOf(path: string, text: string): SourceParts {
   const language = languageOf(path);
-  const parts: SourceParts = { comments: [], onScreen: [], likelyOnScreen: [], code: "" };
-  const withoutComments = takeCommentsAndTexts(text, language?.comments ?? UNKNOWN_COMMENTS, parts);
+  const parts: SourceParts = { comments: [], onScreen: [], likelyOnScreen: [], help: [], code: "" };
+  const { texts, rest } = takeHelpText(text);
+  parts.help = texts;
+  const withoutComments = takeCommentsAndTexts(rest, language?.comments ?? UNKNOWN_COMMENTS, parts);
   const showsScreens = language === null || language.kind === "screen" || language.kind === "mixed";
   parts.code =
     showsScreens || path.endsWith(".xml") ? takeMarkup(path, withoutComments, parts) : withoutComments;
