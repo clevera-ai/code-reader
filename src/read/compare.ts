@@ -49,19 +49,22 @@ export async function compareWithCode(reading: Reading, look: Look): Promise<Com
   for (let start = 0; start < look.ids.length; start += MOST_FACTS_AT_ONCE) {
     rounds.push(look.ids.slice(start, start + MOST_FACTS_AT_ONCE));
   }
+  let wantsNew = look.wantNew;
   for (const [index, ids] of rounds.entries()) {
     // New facts are asked for once, at the end, next to the facts that were already judged.
     const isLast = index === rounds.length - 1;
-    await judge(reading, { ...look, ids, wantNew: look.wantNew && isLast }, look.ids, result);
+    const isUsable = await judge(reading, { ...look, ids, wantNew: wantsNew && isLast }, look.ids, result);
+    if (isLast && isUsable) wantsNew = false;
   }
   const unanswered = look.ids.filter((id) => !result.verdicts.has(id));
   if (unanswered.length > 0 && unanswered.length <= MOST_FACTS_AT_ONCE) {
-    await judge(reading, { ...look, ids: unanswered, wantNew: false }, [], result);
+    await judge(reading, { ...look, ids: unanswered, wantNew: wantsNew }, look.ids, result);
   }
   return result;
 }
 
-async function judge(reading: Reading, look: Look, all: string[], result: Compared): Promise<void> {
+/** False when the answer was about none of the facts it was asked about. Then its new facts, or their lack, mean nothing. */
+async function judge(reading: Reading, look: Look, all: string[], result: Compared): Promise<boolean> {
   const names = shortNames(look.ids);
   const lines = look.ids.map((id) => factLine(names.refOf(id), currentText(reading, id)!));
   const questions = (look.questions ?? []).filter(({ id }) => look.ids.includes(id));
@@ -85,7 +88,9 @@ async function judge(reading: Reading, look: Look, all: string[], result: Compar
     if (!id || result.verdicts.has(id) || (needsText && now.length === 0)) continue;
     result.verdicts.set(id, { verdict, why, now: needsText ? now[0] : null });
   }
-  if (look.wantNew) result.written.push(...answer.facts);
+  const isUsable = look.ids.some((id) => result.verdicts.has(id));
+  if (look.wantNew && isUsable) result.written.push(...answer.facts);
+  return isUsable;
 }
 
 function changeText(reading: Reading, look: Look): string {

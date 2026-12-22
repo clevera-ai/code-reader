@@ -4,6 +4,7 @@
  *
  *   node dev/replay/replay.ts <clone> <folder for the replay> [scenario…] [--steps=8] [--one-in=4] [--seed=1]
  */
+import { resolve } from "node:path";
 import { readCommit } from "../../src/fetch/snapshot.ts";
 import type { Snapshot } from "../../src/types.ts";
 import { localArchive } from "../local-archive.ts";
@@ -222,7 +223,7 @@ async function main(): Promise<void> {
   const option = (name: string, or: number) =>
     Number(rest.find((part) => part.startsWith(`--${name}=`))?.split("=")[1] ?? or);
   const names = rest.filter((part) => !part.startsWith("--"));
-  const replay = new Replay(clone, folder, {
+  const replay = new Replay(resolve(clone), resolve(folder), {
     oneIn: option("one-in", 4),
     steps: option("steps", 6),
     seed: option("seed", 1),

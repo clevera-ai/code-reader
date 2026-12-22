@@ -4,7 +4,7 @@ import { checkFacts } from "../../src/protect/safety-check.ts";
 import type { Fact, Result, Snapshot } from "../../src/types.ts";
 import { localArchive } from "../local-archive.ts";
 import type { FakeClevera } from "./fake-clevera.ts";
-import { anchorOf, sentenceOf, truthOf } from "./truth.ts";
+import { anchorOf, sentenceOf, truthOf, WORDINGS } from "./truth.ts";
 
 export interface Verdict {
   facts: number;
@@ -74,18 +74,23 @@ export class Judge {
     return verdict;
   }
 
-  /** Texts the safety check refuses are not lost: they never get to Clevera. */
+  /** Texts the safety check refuses are not lost: they never get to Clevera. It may refuse one wording and not another. */
   async #blocked(anchors: string[], truth: Map<string, Set<string>>, code: Snapshot): Promise<Set<string>> {
-    const blocked = new Set<string>();
-    if (anchors.length === 0) return blocked;
-    const texts = anchors.map((anchor) => ({
-      id: anchor,
-      why: "",
-      fact: factOf([...truth.get(anchor)!][0]),
-    }));
-    const { safe } = await checkFacts(texts, code);
-    for (const anchor of anchors) if (!safe.has(anchor)) blocked.add(anchor);
-    return blocked;
+    if (anchors.length === 0) return new Set();
+    const texts = anchors.flatMap((anchor) =>
+      [...truth.get(anchor)!].flatMap((sentence) =>
+        WORDINGS.map((wording, index) => ({
+          anchor,
+          id: `${index} ${sentence}`,
+          statement: wording(sentence),
+        })),
+      ),
+    );
+    const { blocked } = await checkFacts(
+      texts.map(({ id, statement }) => ({ id, why: "", fact: factOf(statement) })),
+      code,
+    );
+    return new Set(texts.filter(({ id }) => blocked.has(id)).map(({ anchor }) => anchor));
   }
 
   #sentence(id: string): string {
@@ -93,13 +98,7 @@ export class Judge {
   }
 }
 
-const factOf = (sentence: string): Fact => ({
-  ...{
-    kind: "message",
-    area: "App",
-    screen: "",
-    route: "",
-    statement: `People see "${sentence}" on this screen.`,
-  },
+const factOf = (statement: string): Fact => ({
+  ...{ kind: "message", area: "App", screen: "", route: "", statement },
   ...{ steps: [], labels: [], values: [], roles: [], plans: [], available: true, gate: "none" },
 });

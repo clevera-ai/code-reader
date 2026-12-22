@@ -38,7 +38,7 @@ export function truthOf(snapshot: Snapshot, oneIn: number): Map<string, Set<stri
   return truth;
 }
 
-const WORDINGS = [
+export const WORDINGS = [
   (sentence: string) => `People see "${sentence}" on this screen.`,
   (sentence: string) => `This screen shows people "${sentence}".`,
   (sentence: string) => `The screen says "${sentence}" to people.`,

@@ -1,0 +1,112 @@
+# How it works
+
+A tour of the code in the order it runs. It takes about ten minutes. You need no knowledge of AI models: they are called in two files, and everything around them is ordinary TypeScript that Node runs as it is, without a build step.
+
+Start with [`src/types.ts`](../src/types.ts). It holds the words used everywhere. The important one is `Result`: that is what Clevera receives at the end.
+
+| Word | Meaning |
+|---|---|
+| **Fact** | One thing a customer of your app can see or do, in plain language |
+| **Unit** | A group of files that are read together, usually a screen with the code it uses |
+| **Notes** | What a finished run remembers for the next one: which unit each file is in, and which files each fact came from |
+| **Checkpoint** | How far a run has got, saved on the way, so that the next run can continue |
+
+## The tour
+
+### 1. The workflow starts one program
+
+[`.github/workflows/read.yml`](../.github/workflows/read.yml) downloads this repository, not yours, installs two packages without running their install scripts, and starts [`src/main.ts`](../src/main.ts). That file is the whole run from top to bottom. The settings come from [`src/settings.ts`](../src/settings.ts).
+
+With `preview: true`, [`src/preview.ts`](../src/preview.ts) lists the files and ends there.
+
+### 2. Clevera says what there is to do
+
+[`src/outbound/clevera.ts`](../src/outbound/clevera.ts) holds every call to Clevera. The first one, `start`, brings back the facts Clevera already has, the locked notes of the last run, and the checkpoint of a run that didn't finish. GitHub signs each call ([`github-identity.ts`](../src/outbound/github-identity.ts)), so there is no password.
+
+From here on [`src/heartbeat.ts`](../src/heartbeat.ts) reports the progress every 20 seconds, renews the AI access before it ends, and saves a checkpoint at most once a minute.
+
+### 3. Your code is fetched into memory
+
+[`src/outbound/github.ts`](../src/outbound/github.ts) downloads the commit as an archive. [`src/fetch/tar.ts`](../src/fetch/tar.ts) unpacks it in memory. No file is written to disk and nothing in it is run.
+
+[`src/fetch/snapshot.ts`](../src/fetch/snapshot.ts) then decides about every file:
+
+1. Rules leave out what must not or need not be read. Each rule states its reason: by name in [`left-out.ts`](../src/select/left-out.ts), by folder in [`left-out-by-place.ts`](../src/select/left-out-by-place.ts), by content in [`left-out-by-content.ts`](../src/select/left-out-by-content.ts).
+2. [`src/protect/secrets.ts`](../src/protect/secrets.ts) hides secrets in what is left.
+3. Translation files are taken apart, so that each text goes along with the screen that shows it ([`wording.ts`](../src/select/wording.ts)).
+
+### 4. The reading gets a starting point
+
+[`src/read/start-reading.ts`](../src/read/start-reading.ts) puts the code, the notes and the checkpoint together:
+
+- On the first run, a second AI model makes a plan from the names and sizes of your folders ([`plan.ts`](../src/read/plan.ts)). It never sees contents.
+- [`src/select/units.ts`](../src/select/units.ts) groups the files into units. Units last for years. Later runs keep them and only find a place for new files.
+- [`src/update/what-changed.ts`](../src/update/what-changed.ts) compares each unit with the notes. A unit with the same contents is not read again, also when its files were moved, or when only the layout of the code changed.
+
+What is left is a list of units that wait to be read, the most useful first.
+
+### 5. The units are read
+
+[`src/read/read-code.ts`](../src/read/read-code.ts) lists the steps from here. [`read-units.ts`](../src/read/read-units.ts) goes through the queue and [`read-unit.ts`](../src/read/read-unit.ts) reads one unit:
+
+- **Known facts first.** The model gets the unit's files and the facts already known about them. For each one it answers: the same, only worded differently, changed in meaning, or no longer there ([`compare.ts`](../src/read/compare.ts)). That is how a fact keeps its identity and your approval.
+- **Then new facts**, which are held against the code a second time ([`review-new.ts`](../src/read/review-new.ts)).
+
+A unit is recorded when all of it is done. One that fails halfway leaves nothing behind and waits for another try.
+
+The questions are Markdown files in [`src/read/prompts/`](../src/read/prompts). The shape of every answer is in [`answers.ts`](../src/read/answers.ts), and an answer of another shape is thrown away.
+
+[`src/outbound/openai.ts`](../src/outbound/openai.ts) sends the questions. [`src/outbound/pace.ts`](../src/outbound/pace.ts) slows down when your AI account has a low limit, and sets money aside before each call, so that the spending limit holds.
+
+### 6. Loose ends
+
+| Question | File |
+|---|---|
+| A menu item got a new name. Which facts from other files mention it? | [`update/effects.ts`](../src/update/effects.ts) |
+| Is this new fact one we know in other words? | [`read/match-new.ts`](../src/read/match-new.ts) |
+| A fact's code isn't where it was. Is it gone, or did it move? | [`read/look-again.ts`](../src/read/look-again.ts) |
+| Do the facts contradict each other? | [`read/check-facts.ts`](../src/read/check-facts.ts) |
+
+A fact is called absent only when all code was read, its own place was asked twice, and so was every other place that showed it or is most like it. Anything less leaves it as it was.
+
+The last question goes to the second model in [`src/outbound/anthropic.ts`](../src/outbound/anthropic.ts). It gets facts, never code. What it wants to know about the code, it asks the first model.
+
+### 7. Only safe facts leave
+
+[`src/protect/safety-check.ts`](../src/protect/safety-check.ts) compares every text of every fact with your code. [`src/read/release.ts`](../src/read/release.ts) has a fact that doesn't pass written once more in plain words, and holds it back if that doesn't help.
+
+[`src/report/result.ts`](../src/report/result.ts) puts the result together. The receipt in it counts what was read, what was left out, and what waits for the next run. [`src/notes/seal.ts`](../src/notes/seal.ts) locks the notes, with a key that is made from your repository's contents.
+
+### When a run ends early
+
+[`src/run-limits.ts`](../src/run-limits.ts) ends the reading at the time limit, at the spending limit, or when a provider is out of reach. The facts found by then are still checked and sent. The rest waits, and the next run continues there, also on the same commit. A run that is cancelled saves its place first. One that is killed loses about a minute of work.
+
+## Which file keeps which promise
+
+| Promise in the README | Kept by | Checked by |
+|---|---|---|
+| Your code is never sent to Clevera | [`outbound/clevera.ts`](../src/outbound/clevera.ts) has all calls; [`types.ts`](../src/types.ts) has what is in them | [`test/safety.ts`](../test/safety.ts) |
+| Only the files in `outbound/` open a connection | [`eslint.config.js`](../eslint.config.js) | [`test/connections.ts`](../test/connections.ts) |
+| Your code is not checked out, installed, built or run | [`read.yml`](../.github/workflows/read.yml), [`fetch/snapshot.ts`](../src/fetch/snapshot.ts) | [`test/archive.ts`](../test/archive.ts) |
+| Files with keys, data and settings of tools are left out | [`select/left-out.ts`](../src/select/left-out.ts) | [`test/selection.ts`](../test/selection.ts) |
+| Secrets are hidden before an AI provider sees a file | [`protect/secrets.ts`](../src/protect/secrets.ts), once when a file is read and once more before each call | [`test/secrets.ts`](../test/secrets.ts) |
+| Facts that look like code are held back | [`protect/safety-check.ts`](../src/protect/safety-check.ts) | [`test/safety.ts`](../test/safety.ts) |
+| Anthropic never gets your code | [`read/plan.ts`](../src/read/plan.ts), [`read/check-facts.ts`](../src/read/check-facts.ts) | the replay |
+| OpenAI is told not to store requests | [`outbound/openai.ts`](../src/outbound/openai.ts) (`store: false`) | |
+| Clevera can't open the notes | [`notes/seal.ts`](../src/notes/seal.ts) | [`test/seal.ts`](../test/seal.ts) |
+| No shared password | [`outbound/github-identity.ts`](../src/outbound/github-identity.ts) | the replay |
+| Your own keys stay in the run | [`outbound/keys.ts`](../src/outbound/keys.ts) | |
+| Later runs read only what changed | [`update/what-changed.ts`](../src/update/what-changed.ts) | the replay |
+| A fact keeps its approval when code moves | [`read/compare.ts`](../src/read/compare.ts), [`read/match-new.ts`](../src/read/match-new.ts) | the replay |
+| A run that ends early is continued | [`notes/checkpoint.ts`](../src/notes/checkpoint.ts) | the replay |
+
+## Try it yourself
+
+| Command | What it does |
+|---|---|
+| `npm ci --ignore-scripts && npm run check` | Types, style and the offline checks |
+| `node dev/coverage.ts <clone>` | Which files of a clone would be read |
+| `node dev/replay/replay.ts <clone> <empty folder> history revert killed` | The replay |
+| `node dev/local.ts <clone> <commit> <folder>` | A real reading with your own AI keys. Costs money, sends nothing to Clevera |
+
+**The replay** runs the real reader over the history of a repository, with a scripted model and a scripted Clevera in place of the real ones. The model rewords facts at random, fails, answers nonsense and turns calls away. Runs are killed halfway. After each step all facts are compared with the truth: none lost, none doubled, none wrongly called absent. The situations are in [`dev/replay/scenarios.ts`](../dev/replay/scenarios.ts). It shows that the reader handles whatever a model answers. It says nothing about how good a real model's facts are.
