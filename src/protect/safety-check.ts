@@ -18,6 +18,8 @@ export interface SafetyResult {
   blocked: Map<string, string[]>;
   /** Fact id → labels that are on no screen word for word. Drop these from the fact. */
   labelsNotFound: Map<string, string[]>;
+  /** Ids of facts whose address is none, or none of this app. Drop the address, never send it. */
+  wrongRoutes: Set<string>;
 }
 
 const KINDS = new Set(["task", "screen", "action", "field", "limit", "permission", "message", "setting"]);
@@ -35,16 +37,22 @@ export async function checkFacts(facts: FactToCheck[], snapshot: Snapshot): Prom
   }
   if (facts.length > 0) await traces.lookThrough(snapshot);
 
-  const result: SafetyResult = { safe: new Set(), blocked: new Map(), labelsNotFound: new Map() };
+  const result: SafetyResult = {
+    safe: new Set(),
+    blocked: new Map(),
+    labelsNotFound: new Map(),
+    wrongRoutes: new Set(),
+  };
   for (const { id, fact, why } of facts) {
     const reasons = new Set([
-      ...reasonsInFields(fact, traces),
+      ...reasonsInFields(fact),
       ...textsOf(fact, why).flatMap((text) => reasonsIn(text, traces)),
     ]);
     if (reasons.size > 0) result.blocked.set(id, [...reasons]);
     else result.safe.add(id);
     const notFound = fact.labels.filter((label) => !traces.isOnScreen(label));
     if (notFound.length > 0) result.labelsNotFound.set(id, notFound);
+    if (!isAddressOfApp(fact.route, traces)) result.wrongRoutes.add(id);
   }
   return result;
 }
@@ -86,13 +94,16 @@ function reasonsIn(text: string, traces: Traces): string[] {
 }
 
 /** Fields with a fixed form. Free text in them would be a way around the checks. */
-function reasonsInFields(fact: Fact, traces: Traces): string[] {
+function reasonsInFields(fact: Fact): string[] {
   const reasons: string[] = [];
   if (!KINDS.has(fact.kind) || !GATES.has(fact.gate)) reasons.push("unknown kind");
-  if (fact.route !== "" && !isRoute(fact.route)) reasons.push("not an address");
-  else if (!wordsOfRoute(fact.route).every((word) => traces.isRouteWord(word)))
-    reasons.push("unknown address");
-  else if (traces.isSourcePath(fact.route)) reasons.push("file name");
   if ([...fact.roles, ...fact.plans].some((name) => name.length > LONGEST_NAME)) reasons.push("not a name");
   return reasons;
+}
+
+/** An address has a fixed form, all its fixed words exist in the app, and it is not the path of a source file. */
+function isAddressOfApp(route: string, traces: Traces): boolean {
+  if (route === "") return true;
+  const isKnown = wordsOfRoute(route).every((word) => traces.isRouteWord(word));
+  return isRoute(route) && isKnown && !traces.isSourcePath(route);
 }

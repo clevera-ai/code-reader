@@ -1,17 +1,17 @@
 /**
  * A second, stronger model checks new and changed facts, area by area: contradictions, gaps, internal details. It sees
  * facts and never the code; its questions go back to the reader, who has the code. A fact that doesn't pass the safety check
- * could quote code, so it isn't shown. What was not checked stays marked, is counted in the receipt, and is checked in the
- * next run.
+ * could quote code, so it is written in plain words first. What was not checked stays marked, is counted in the receipt, and
+ * is checked in the next run.
  */
 import { ModelError } from "../outbound/model-error.ts";
-import { checkFacts } from "../protect/safety-check.ts";
 import type { Fact } from "../types.ts";
 import { CHECK, type CheckAnswer } from "./answers.ts";
 import { newFactId, tidyFact } from "./fact-text.ts";
 import { askAgain } from "./look-again.ts";
 import { factLine, fenced, promptFrom, shortNames } from "./prompt.ts";
 import { currentText, plainFact, type Reading, tell, type ToldFact } from "./reading.ts";
+import { writeSafely } from "./safe-words.ts";
 import { forEachTogether } from "./together.ts";
 
 const FACTS_AT_ONCE = 150;
@@ -34,7 +34,13 @@ export async function checkNewAndChanged(reading: Reading): Promise<void> {
   }
   const unchecked = [...reading.told.values()].filter(({ checked }) => !checked);
   const texts = unchecked.map(({ id, fact }) => ({ id, fact, why: "" }));
-  const { safe } = await checkFacts(texts, reading.snapshot);
+  const safe = await writeSafely(reading, texts);
+  for (const told of unchecked) {
+    const text = safe.get(told.id);
+    if (text) told.fact = text.fact;
+    // It will not leave this run, so there is nothing to check.
+    else told.checked = true;
+  }
   const parts = partsToCheck(unchecked.filter(({ id }) => safe.has(id)));
   let done = 0;
   reading.onProgress("checking", done, parts.length);

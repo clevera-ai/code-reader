@@ -14,8 +14,9 @@ const WORDS_IN_A_ROW = 6;
 const CODE_PIECES_IN_A_ROW = 8;
 const FILES_BETWEEN_PAUSES = 200;
 
-/** `teamInvite`, `team_invite`, `TeamInvite`, `MAX_SEATS`, `billing.maxSeats` */
-const CODE_NAME = /\b(?:[a-z]+[A-Z]\w*|[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]*)+|\w+_\w+|[a-z]\w*(?:\.[a-z]\w*)+)\b/g;
+/** `teamInvite`, `team_invite`, `TeamInvite`, `MAX_SEATS`, `billing.maxSeats`, `Billing.Seats` */
+const CODE_NAME =
+  /\b(?:[a-z]+[A-Z]\w*|[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]*)+|\w+_\w+|[a-z]\w*(?:\.[a-z]\w*)+|[A-Z][a-z]+(?:\.[A-Z][a-z]+)+)\b/g;
 const IS_CODE_NAME = new RegExp(`^(?:${CODE_NAME.source})$`);
 /** A word of the code with the sign before it. */
 const WORD_WITH_SIGN = /([^\w~-]|^)([\w~-]+)/g;
@@ -27,6 +28,16 @@ const IDENTIFIER = /[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*){0,4}/g;
 /** A word with a capital in the middle of a sentence: in a comment, often the name of a colleague or a customer. */
 const NAME_IN_SENTENCE = /(?<=[\p{L}\p{N},;'")] )\p{Lu}\p{Ll}{2,30}(?![\p{L}\p{N}])/gu;
 const CAPITAL_WORD = /(?<![\p{L}\p{N}])\p{Lu}\p{Ll}{2,30}(?![\p{L}\p{N}])/gu;
+
+/** "English" in a comment is no person, and an app may well offer it. Two-letter codes cover the languages apps offer. */
+const LANGUAGE_NAMES = new Set(allLanguageNames());
+
+function allLanguageNames(): string[] {
+  const names = new Intl.DisplayNames(["en"], { type: "language", fallback: "none" });
+  const letters = [..."abcdefghijklmnopqrstuvwxyz"];
+  const codes = letters.flatMap((first) => letters.map((second) => first + second));
+  return codes.map((code) => names.of(code)).filter((name) => name !== undefined);
+}
 
 export function wordsInOrder(text: string): string[] {
   return text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
@@ -93,6 +104,8 @@ export class Traces {
   private readonly sourcePaths = new Wanted();
   private readonly shownRows = new Wanted();
   private readonly shownWords = new Wanted();
+  /** Names such as "GitHub" that a screen shows just like that. */
+  private readonly shownNames = new Wanted();
   private readonly shownTexts = new Wanted();
   /** Longer texts of the facts that are fine only when they are part of a text on screen, such as an email address. */
   private readonly shownParts = new Set<string>();
@@ -109,7 +122,10 @@ export class Traces {
       this.commentRows.add(row);
       this.shownRows.add(row);
     }
-    for (const name of text.match(CODE_NAME) ?? []) this.codeNames.add(name);
+    for (const name of text.match(CODE_NAME) ?? []) {
+      this.codeNames.add(name);
+      this.shownNames.add(name);
+    }
     for (const name of text.match(CAPITAL_WORD) ?? []) this.peopleNames.add(name);
     for (const word of wordsInOrder(text)) {
       this.shownWords.add(word);
@@ -198,6 +214,10 @@ export class Traces {
 
   private lookAtShown(text: string, isCertain: boolean): void {
     this.shownTexts.look(plainText(text));
+    // Text that is only probably on screen can also be meant for a machine; there, `play_count` proves nothing.
+    for (const name of text.match(CODE_NAME) ?? []) {
+      if (isCertain || !/[_.]/.test(name)) this.shownNames.look(name);
+    }
     const words = wordsInOrder(text);
     for (const word of words) {
       this.shownWords.look(word);
@@ -257,16 +277,15 @@ export class Traces {
     return reasons;
   }
 
-  /** "GitHub" is a name in the code too, but the screens say it as well. */
+  /** "GitHub" is a name in the code too, but the screens say it as well. The words of a name alone excuse nothing. */
   private isCodeName(name: string): boolean {
-    return (
-      this.codeNames.found.has(name) && !wordsInOrder(name).every((word) => this.shownWords.found.has(word))
-    );
+    return this.codeNames.found.has(name) && !this.shownNames.found.has(name);
   }
 
   private isPerson(name: string): boolean {
     const word = name.toLowerCase();
     return (
+      !LANGUAGE_NAMES.has(name) &&
       this.peopleNames.found.has(name) &&
       !this.ordinaryWords.found.has(word) &&
       !this.shownWords.found.has(word)

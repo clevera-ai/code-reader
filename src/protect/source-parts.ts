@@ -20,7 +20,8 @@ export function sourcePartsOf(path: string, text: string): SourceParts {
   const parts: SourceParts = { comments: [], onScreen: [], likelyOnScreen: [], code: "" };
   const withoutComments = takeCommentsAndTexts(text, language?.comments ?? UNKNOWN_COMMENTS, parts);
   const showsScreens = language === null || language.kind === "screen" || language.kind === "mixed";
-  parts.code = showsScreens || path.endsWith(".xml") ? takeMarkup(withoutComments, parts) : withoutComments;
+  parts.code =
+    showsScreens || path.endsWith(".xml") ? takeMarkup(path, withoutComments, parts) : withoutComments;
   return parts;
 }
 
@@ -88,7 +89,7 @@ function endOfText(text: string, start: number, quote: string): number {
 
 /** Database queries, paths, addresses and regular expressions are texts too, but no customer ever sees them. */
 const FOR_MACHINES =
-  /^\s*(?:select|insert|update|delete|create|alter|drop|with|from|where|join)\s[^]*\b(?:from|into|set|table|where|index|select|on|values)\b|:\/\/|@[\w-]+\.\w|^[./~]|[\\^$*]{2}|\(\?[:=!<]|[;{]\s*\n|=>|[=!]==?|&&|\|\||\w\(\)|^\s*[<{[]/i;
+  /^\s*(?:select|insert|update|delete|create|alter|drop|with|from|where|join)\s[^]*\b(?:from|into|set|table|where|index|select|on|values)\b|:\/\/|@[\w-]+\.\w|^[./~]|[\\^$*]{2}|\(\?[:=!<]|[;{]\s*\n|=>|[=!]==?|&&|\|\||\w\([)'"`]|^\s*[<{[]/i;
 /** `teamInvite`, `team_invite`, `team.invite`, `team-invite`, `TEAM`: names in the code. */
 const ONE_CODE_NAME = /^[\w$]+(?:[.:/-][\w$]+)+$|^\w*_\w*$|^[a-z][\w$]*$|^[A-Z][a-z]+[A-Z]\w*$/;
 
@@ -108,9 +109,14 @@ const WITH_BLANKS = />([^<>{}]{0,300}(?:\{{1,2}[^<>{}]{1,80}\}{1,2}[^<>{}]{0,300
 /** Haml, Slim and Pug: a tag, then its text up to the end of the line. */
 const AFTER_SHORT_TAG = /^[ \t]*[%.#]?[a-z][\w.#-]*(?:[ \t]+)(\p{Lu}[^\n=<>{}]{1,300})$/gmu;
 
-function takeMarkup(code: string, parts: SourceParts): string {
+/** Only these write a tag and its text without signs around them. Elsewhere `use App` or `class Invoice` looks the same. */
+const SHORT_TAG_FILE = /\.(?:haml|slim|pug|jade)$/;
+
+function takeMarkup(path: string, code: string, parts: SourceParts): string {
   for (const match of code.matchAll(SHOWN_ATTRIBUTE)) parts.onScreen.push(decodeEntities(match[2]!));
-  for (const match of code.matchAll(AFTER_SHORT_TAG)) parts.onScreen.push(match[1]!);
+  if (SHORT_TAG_FILE.test(path)) {
+    for (const match of code.matchAll(AFTER_SHORT_TAG)) parts.onScreen.push(match[1]!);
+  }
   for (const match of code.matchAll(WITH_BLANKS)) {
     const text = decodeEntities(match[1]!.replace(/\s+/g, " ")).trim();
     if (!/[;=]|=>/.test(text)) parts.onScreen.push(text);
@@ -118,7 +124,7 @@ function takeMarkup(code: string, parts: SourceParts): string {
   return code.replace(BETWEEN_TAGS, (whole, content: string) => {
     const text = decodeEntities(content.replace(/\s+/g, " ")).trim();
     // In a file with code and tags, `a > b; if (c) {` also lies between two such signs.
-    if (!/\p{L}{2}/u.test(text) || /[;=]|\w\(|\breturn\b|=>/.test(text)) return whole;
+    if (!/\p{L}{2}/u.test(text) || /[;=]|\w\(|^\(\w+,|\breturn\b|=>|\bfrom ['"]/.test(text)) return whole;
     parts.onScreen.push(text);
     return `${whole[0]} `;
   });

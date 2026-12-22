@@ -22,7 +22,8 @@ const CODE = {
     toast("The invitation was sent"); <Route path="/team/:id/edit" />`,
   "app/views/team.html.erb": "<%# the quota is really nine hundred for old customers %><b>Members</b>",
   "lib/ledger.py":
-    '"""Never tell anybody that seats are not counted at night."""\nMAX_SEATS = 5\nclass BillingLedgerSync: pass',
+    '"""Never tell anybody that seats are not counted at night."""\nMAX_SEATS = 5\nseats_team = 1\nclass BillingLedgerSync: pass',
+  "app/TeamMembers.php": "<?php\nuse App\\Models\\TeamMembers;\nclass TeamMembers {}",
   "routes/web.php": "Route::get('customers/{customer}/archive', $x); $secretMargin = 5;",
   "src/Billing/SeatReconciler.vue": "<template><b>Seats</b></template>",
   "ios/TeamViewController.swift": "class TeamViewController { /* Ask Wilhelmina about the grace period */ }",
@@ -44,13 +45,6 @@ const FACT: Fact = {
 };
 
 const HELD: Record<string, [Partial<Fact>, reason: string]> = {
-  "file path as address": [{ route: "src/pages/Team.tsx" }, "not an address"],
-  "key as address": [{ route: `/${KEY}` }, "unknown address"],
-  "message hidden in an address": [{ route: "/the-owner-is-petra" }, "unknown address"],
-  "code as address": [{ route: "PLANS.find((entry) => entry.name)" }, "not an address"],
-  "path of a source file as address": [{ route: "/src/Billing/SeatReconciler" }, "file name"],
-  "source folder as address": [{ route: "/src/Billing/" }, "file name"],
-  "variable as address": [{ route: "/secretMargin" }, "unknown address"],
   "name only a file has": [{ statement: "The SeatReconciler shows the seats." }, "name in the code"],
   "email as role": [{ roles: ["petra.voss@quellmark.test"] }, "email address"],
   "key as plan": [{ plans: [KEY] }, "secret"],
@@ -69,7 +63,24 @@ const HELD: Record<string, [Partial<Fact>, reason: string]> = {
   constant: [{ statement: "MAX_SEATS is 5." }, "name in the code"],
   class: [{ statement: "The BillingLedgerSync runs at night." }, "name in the code"],
   "hex key": [{ statement: `Use ${"9f86d081".repeat(5)} to sign in.` }, "secret"],
+  "class whose words are on the screen": [{ screen: "TeamMembers" }, "name in the code"],
+  "column whose words are on the screen": [
+    { values: [{ name: "Sort", value: "seats_team" }] },
+    "name in the code",
+  ],
   "invisible signs": [{ statement: "People can\u200b be invited." }, "invisible signs"],
+};
+
+/** These are no address of a page, so the address is dropped and the fact goes without it. */
+const WRONG_ADDRESSES: Record<string, string> = {
+  "file path": "src/pages/Team.tsx",
+  key: `/${KEY}`,
+  "hidden message": "/the-owner-is-petra",
+  code: "PLANS.find((entry) => entry.name)",
+  "path of a source file": "/src/Billing/SeatReconciler",
+  "source folder": "/src/Billing/",
+  variable: "/secretMargin",
+  "two addresses": "/team; /team/{id}/edit",
 };
 
 const FINE: Record<string, Partial<Fact>> = {
@@ -80,6 +91,7 @@ const FINE: Record<string, Partial<Fact>> = {
   },
   "address on the screen": { statement: "Write to help@shop.test." },
   "example address": { statement: "Enter an address such as jane@example.com." },
+  "name of a language": { statement: "English is the default language." },
   "address of a page": { route: "/team/{id}/edit" },
   "address without a slash in the code": { route: "/customers/{customer}/archive" },
   "other languages": { statement: "Benutzer können Rechnungen herunterladen. 您可以邀请团队成员。" },
@@ -105,6 +117,16 @@ export async function checkSafety(): Promise<void> {
     "name in a comment",
   ]);
   for (const name of Object.keys(FINE)) expect(`let through: ${name}`, blocked.get(name), undefined);
+
+  const addresses = Object.entries(WRONG_ADDRESSES).map(([id, route]) => ({
+    id,
+    fact: { ...FACT, route },
+    why: "",
+  }));
+  const { wrongRoutes } = await checkFacts(addresses, snapshot);
+  for (const name of Object.keys(WRONG_ADDRESSES)) {
+    expect(`dropped as address: ${name}`, wrongRoutes.has(name), true);
+  }
 
   const labels = ["Send invite", "Up to 10 people", "The invitation was sent", "Buy now"];
   const result = await checkFacts([{ id: "labels", fact: { ...FACT, labels }, why: "" }], snapshot);
