@@ -19,8 +19,18 @@ export interface Released extends Pick<Result, "changes" | "same" | "absent" | "
 const HELD_WHY = "Its code changed, but the new text did not pass the safety check.";
 const REWORDED_AT_ONCE = 40;
 const NO_FACT: Fact = {
-  ...{ kind: "message", area: "", screen: "", route: "", statement: "", available: true, gate: "none" },
-  ...{ steps: [], labels: [], values: [], roles: [], plans: [] },
+  kind: "message",
+  area: "",
+  screen: "",
+  route: "",
+  statement: "",
+  available: true,
+  gate: "none",
+  steps: [],
+  labels: [],
+  values: [],
+  roles: [],
+  plans: [],
 };
 
 export async function release(reading: Reading, settled: Settled): Promise<Released> {
@@ -33,7 +43,10 @@ export async function release(reading: Reading, settled: Settled): Promise<Relea
   for (const [id, text] of (await passing(reading, again)).safe) safe.set(id, text);
 
   const released: Released = {
-    ...{ changes: [], same: [], held: [], heldNew: 0 },
+    changes: [],
+    same: [],
+    held: [],
+    heldNew: 0,
     absent: await safeReasons(reading, settled.absent),
   };
   for (const { id, change } of told) {

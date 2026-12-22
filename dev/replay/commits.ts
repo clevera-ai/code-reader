@@ -7,8 +7,10 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { join, resolve } from "node:path";
 
 const AUTHOR = {
-  ...{ GIT_AUTHOR_NAME: "Replay", GIT_AUTHOR_EMAIL: "replay@example.com" },
-  ...{ GIT_COMMITTER_NAME: "Replay", GIT_COMMITTER_EMAIL: "replay@example.com" },
+  GIT_AUTHOR_NAME: "Replay",
+  GIT_AUTHOR_EMAIL: "replay@example.com",
+  GIT_COMMITTER_NAME: "Replay",
+  GIT_COMMITTER_EMAIL: "replay@example.com",
 };
 
 /** A repository in `folder` with everything the clone has, and nothing checked out. */

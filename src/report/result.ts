@@ -40,7 +40,12 @@ export async function makeResult(reading: Reading, run: RunFacts): Promise<Resul
   const notes = makeNotes(reading, settled, new Set(ids));
   const { changes, same, absent, held } = released;
   return {
-    ...{ kind: run.kind, commit: reading.snapshot.commit, changes, same, absent, held },
+    kind: run.kind,
+    commit: reading.snapshot.commit,
+    changes,
+    same,
+    absent,
+    held,
     sealed: lockNotes(notes, run.treeId),
     receipt: receiptFor(reading, notes, released, run),
   };

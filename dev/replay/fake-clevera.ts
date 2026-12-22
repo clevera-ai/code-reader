@@ -87,7 +87,10 @@ export class FakeClevera {
     return {
       status: 200,
       body: {
-        ...{ reading: this.#reading.id, kind, caps: this.caps, url: "https://clevera.invalid/facts" },
+        reading: this.#reading.id,
+        kind,
+        caps: this.caps,
+        url: "https://clevera.invalid/facts",
         passes: body.keys === "own" ? null : this.#passes(),
         facts: facts.map(([id, { fact }]): KnownFact => ({ id, ...fact })),
         notes: kind === "update" ? { commit: this.#notes!.commit, sealed: this.#notes!.sealed } : null,

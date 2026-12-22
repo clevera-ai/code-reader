@@ -158,14 +158,18 @@ export class FakeModels {
     for (const [anchor, sentence] of sentencesIn(filesIn(code).join("\n"), this.oneIn)) {
       if (already.has(anchor)) continue;
       facts.push({
-        ...{
-          kind: "message",
-          area: "App",
-          screen: "",
-          route: "",
-          statement: statementFor(sentence, this.#random),
-        },
-        ...{ steps: [], labels: [], values: [], roles: [], plans: [], available: true, gate: "none" },
+        kind: "message",
+        area: "App",
+        screen: "",
+        route: "",
+        statement: statementFor(sentence, this.#random),
+        steps: [],
+        labels: [],
+        values: [],
+        roles: [],
+        plans: [],
+        available: true,
+        gate: "none",
         files: ["made/up/path.ts"],
       });
     }

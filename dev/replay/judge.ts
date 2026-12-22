@@ -48,7 +48,13 @@ export class Judge {
     const truth = truthOf(code, this.#oneIn);
     const present = new Map<string, string[]>();
     const verdict: Verdict = {
-      ...{ facts: 0, lost: [], stale: [], doubled: [], renamed: [], falselyAbsent: [], heldBack: 0 },
+      facts: 0,
+      lost: [],
+      stale: [],
+      doubled: [],
+      renamed: [],
+      falselyAbsent: [],
+      heldBack: 0,
     };
     const held = new Set<string>();
     for (const [id, { presence }] of this.#clevera.facts) {
@@ -99,6 +105,16 @@ export class Judge {
 }
 
 const factOf = (statement: string): Fact => ({
-  ...{ kind: "message", area: "App", screen: "", route: "", statement },
-  ...{ steps: [], labels: [], values: [], roles: [], plans: [], available: true, gate: "none" },
+  kind: "message",
+  area: "App",
+  screen: "",
+  route: "",
+  statement,
+  steps: [],
+  labels: [],
+  values: [],
+  roles: [],
+  plans: [],
+  available: true,
+  gate: "none",
 });

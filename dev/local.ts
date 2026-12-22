@@ -41,14 +41,19 @@ const budget = new Budget(Number(process.env.CAP_USD ?? 5));
 const limits = new RunLimits(300);
 const keys = new Keys({ openai, anthropic }, () => Promise.reject(new Error("Own keys are never renewed")));
 const access = {
-  ...{ keys, budget, limits },
+  keys,
+  budget,
+  limits,
   log: (line: object) => appendFileSync(join(folder, "calls.ndjson"), `${JSON.stringify(line)}\n`),
 };
 const reader = new OpenAI(access);
 const checker = new Checker(access);
 
 const { reading, resumed } = await startReading({
-  ...{ limits, reader, checker, saved: null },
+  limits,
+  reader,
+  checker,
+  saved: null,
   snapshot: await readCommit(localArchive(clone), commit),
   known: before?.facts ?? [],
   notes: before ? openNotes(before.result.sealed, treeOf(before.result.commit)) : null,
@@ -57,14 +62,22 @@ const { reading, resumed } = await startReading({
 });
 await readCode(reading, budget);
 const result = await makeResult(reading, {
-  ...{ kind: before ? "update" : "first", resumed, treeId: treeOf(commit), startedAt },
-  ...{ usd: budget.spent, models: [READER_MODEL, CHECKER_MODEL], secretsFoundLate: reader.secretsHidden },
+  kind: before ? "update" : "first",
+  resumed,
+  treeId: treeOf(commit),
+  startedAt,
+  usd: budget.spent,
+  models: [READER_MODEL, CHECKER_MODEL],
+  secretsFoundLate: reader.secretsHidden,
 });
 writeFileSync(join(folder, "result.json"), JSON.stringify(result, null, 1));
 writeFileSync(join(folder, "facts.json"), JSON.stringify(factsAfter(before?.facts ?? [], result), null, 1));
 const { changes, same, absent, held, receipt } = result;
 console.log({
-  ...{ changes: changes.length, same: same.length, absent: absent.length, held: held.length },
+  changes: changes.length,
+  same: same.length,
+  absent: absent.length,
+  held: held.length,
   ...receipt,
 });
 

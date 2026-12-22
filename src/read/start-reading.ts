@@ -36,7 +36,13 @@ export async function startReading(start: Start): Promise<{ reading: Reading; re
   const units = unitsOf(snapshot, plan, latest ? asNotes(latest, notes) : null);
 
   const reading: Reading = {
-    ...{ snapshot, limits, reader, checker, onProgress, plan, plannedFiles },
+    snapshot,
+    limits,
+    reader,
+    checker,
+    onProgress,
+    plan,
+    plannedFiles,
     units: new Map(units.map((unit) => [unit.id, unit])),
     known: new Map(start.known.map((fact) => [fact.id, fact])),
     homes: new Map(),
@@ -65,16 +71,17 @@ function asNotes(latest: SavedReading | Notes, notes: Notes | null): Notes {
   if ("version" in latest) return latest;
   const { commit, plan, plannedFiles, units } = latest;
   return {
-    ...{
-      version: 2,
-      commit,
-      product: plan.product,
-      plannedFiles,
-      units,
-      shared: plan.shared,
-      skipped: plan.skip,
-    },
-    ...{ evidence: notes?.evidence ?? {}, unsettled: [], unchecked: [], gone: [] },
+    version: 2,
+    commit,
+    product: plan.product,
+    plannedFiles,
+    units,
+    shared: plan.shared,
+    skipped: plan.skip,
+    evidence: notes?.evidence ?? {},
+    unsettled: [],
+    unchecked: [],
+    gone: [],
   };
 }
 
