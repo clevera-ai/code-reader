@@ -1,6 +1,6 @@
 /**
  * The second model plans the reading and checks the facts. It never gets source code: the questions it is asked
- * (`read/plan.ts`, `read/review.ts`) hold names and sizes of files, or finished facts.
+ * (`read/plan.ts`, `read/check-facts.ts`) hold names and sizes of files, or facts as the first model wrote them.
  */
 import Anthropic from "@anthropic-ai/sdk";
 import { hideSecrets } from "../protect/secrets.ts";
@@ -10,6 +10,7 @@ import { parse, pauseAskedFor } from "./openai.ts";
 import { Pace, persist, type Try } from "./pace.ts";
 import { costOf, mostCost, mostTokens, type ModelAccess, type Price, type Question } from "./question.ts";
 
+const ADDRESS = "https://api.anthropic.com";
 /** Opus 5.5 can be used without the provider keeping any data. Newer models keep it for 30 days. */
 export const CHECKER_MODEL = "claude-opus-5-5";
 
@@ -34,7 +35,8 @@ export class Checker {
       mostTokens(question.rules + ask) + MOST_OUTPUT_TOKENS,
       () => limits.mayCall(),
       async () => {
-        const settle = await budget.reserve(mostCost(question.rules + ask, MOST_OUTPUT_TOKENS, PRICE));
+        const most = mostCost(question.rules + ask, MOST_OUTPUT_TOKENS, PRICE);
+        const settle = await budget.reserve(most);
         let cost = 0;
         try {
           const message = await this.#send(question, ask);
@@ -43,6 +45,7 @@ export class Checker {
           const answer = message.stop_reason === "end_turn" ? parse(text) : undefined;
           return fits(question.answer, answer) ? { answer: answer as Answer } : { failed: true };
         } catch (error) {
+          if (isAnswerLost(error)) cost = most;
           return this.#understand(error);
         } finally {
           settle(cost);
@@ -54,23 +57,28 @@ export class Checker {
   #send(question: Omit<Question, "shared" | "code">, ask: string): Promise<Anthropic.Message> {
     const { keys } = this.#access;
     const client = new Anthropic({
+      baseURL: ADDRESS,
       apiKey: keys.areOwn ? keys.anthropic : null,
       authToken: keys.areOwn ? null : keys.anthropic,
       // `persist` does the trying again, for both models alike.
       maxRetries: 0,
-      timeout: LONGEST_ANSWER_MS,
     });
-    const stream = client.messages.stream({
+    const request = {
       model: CHECKER_MODEL,
       max_tokens: MOST_OUTPUT_TOKENS,
       system: question.rules,
       output_config: {
         effort: question.effort,
-        format: { type: "json_schema", schema: question.answer as unknown as Record<string, unknown> },
+        format: {
+          type: "json_schema" as const,
+          schema: question.answer as unknown as Record<string, unknown>,
+        },
       },
-      messages: [{ role: "user", content: ask }],
-    });
-    return stream.finalMessage();
+      messages: [{ role: "user" as const, content: ask }],
+    };
+    // The library's own time limit ends when an answer begins; this one also ends an answer that never finishes.
+    const signal = AbortSignal.timeout(LONGEST_ANSWER_MS);
+    return client.messages.stream(request, { signal }).finalMessage();
   }
 
   #understand(error: unknown): Try<never> {
@@ -102,4 +110,10 @@ export class Checker {
     this.#access.log({ model: CHECKER_MODEL, name, input: usage.input, output: usage.output, usd: cost });
     return cost;
   }
+}
+
+/** The answer took too long or broke off on the way. Its cost is not known, but Anthropic may bill it. */
+function isAnswerLost(error: unknown): boolean {
+  if (error instanceof Anthropic.APIUserAbortError) return true;
+  return error instanceof Anthropic.AnthropicError && !(error instanceof Anthropic.APIError);
 }

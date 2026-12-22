@@ -51,11 +51,12 @@ export class OpenAI {
       Math.max(MOST_OUTPUT_TOKENS, Math.ceil(everything.length / 4)),
       () => limits.mayCall(),
       async () => {
-        const settle = await budget.reserve(mostCost(everything, MOST_OUTPUT_TOKENS, PRICE));
+        const most = mostCost(everything, MOST_OUTPUT_TOKENS, PRICE);
+        const settle = await budget.reserve(most);
         let cost = 0;
         try {
-          const { response, body } = await this.#send(clean, effort);
-          cost = this.#costOf(body, question.name);
+          const { response, body, isCostUnknown } = await this.#send(clean, effort);
+          cost = isCostUnknown ? most : this.#costOf(body, question.name);
           const outcome = this.#understand<Answer>(question, response, body);
           if (body?.incomplete_details?.reason === "max_output_tokens") {
             // It ran out of room while thinking. Once more with less of that; a third try would go the same way.
@@ -86,11 +87,11 @@ export class OpenAI {
     };
   }
 
-  /** `response` is null when the network failed. */
+  /** `response` is null when the network failed. `isCostUnknown`: the answer was lost, but OpenAI may bill it. */
   async #send(
     question: Question & { shared: string; code: string },
     effort: string,
-  ): Promise<{ response: Response | null; body: ResponseBody | null }> {
+  ): Promise<{ response: Response | null; body: ResponseBody | null; isCostUnknown: boolean }> {
     // OpenAI reuses its work on a text only up to a marker like this one.
     const reusable = (text: string) => ({
       type: "input_text",
@@ -121,10 +122,11 @@ export class OpenAI {
         redirect: "error",
         signal: AbortSignal.timeout(LONGEST_ANSWER_MS),
       });
-      return { response, body: (await response.json()) as ResponseBody };
-    } catch {
+      return { response, body: (await response.json()) as ResponseBody, isCostUnknown: false };
+    } catch (error) {
       // No connection, no answer in time, or an answer that isn't JSON: `#understand` has it tried again.
-      return { response, body: null };
+      const isTooLate = error instanceof Error && error.name === "TimeoutError";
+      return { response, body: null, isCostUnknown: isTooLate || response?.ok === true };
     }
   }
 
