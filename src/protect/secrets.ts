@@ -49,6 +49,9 @@ function hidePrivateKeys(text: string, hide: Hide): string {
 const PASSWORD_IN_ADDRESS =
   /(\b[a-z][a-z0-9+.-]{1,20}:\/\/[^\s:/@'"`<>]{0,100}:)([^\s/@'"`<>]{3,200})(?=@)/gi;
 
+/** `https://TOKEN@github.com`, as Git and packages take it. A name without digits is a user, not a secret. */
+const TOKEN_IN_ADDRESS = /(\b[a-z][a-z0-9+.-]{1,20}:\/\/)(?=[^\s:/@]{0,199}\d)([\w~.-]{12,200})(?=@)/gi;
+
 /** `Server=db;User=sa;Password=PASSWORD;` as .NET and Azure write it. */
 const CONNECTION_PART =
   /\b((?:password|pwd|accountkey|sharedaccesskey|sharedsecret)\s{0,3}=\s{0,3})([^;"'`&\s<>]{4,300})(?=[;"'`&\n]|$)/gi;
@@ -57,8 +60,11 @@ const CONNECTION_NEARBY =
 const NEARBY_CHARACTERS = 300;
 
 function hideInAddresses(text: string, hide: Hide): string {
-  const withoutPasswords = text.replace(PASSWORD_IN_ADDRESS, (whole, before: string, password: string) =>
-    /^(?:\$\{|\{|%\(|\[hidden\])/.test(password) ? whole : before + hide(),
+  const withoutTokens = text.replace(TOKEN_IN_ADDRESS, (_whole, before: string) => before + hide());
+  const withoutPasswords = withoutTokens.replace(
+    PASSWORD_IN_ADDRESS,
+    (whole, before: string, password: string) =>
+      /^(?:\$\{|\{|%\(|\[hidden\])/.test(password) ? whole : before + hide(),
   );
   return withoutPasswords.replace(
     CONNECTION_PART,
@@ -140,9 +146,10 @@ function isSecretValue(name: string, value: Value): boolean {
   const { text } = value;
   if (isFilledInLater(text) || FIELD_RULES.test(text)) return false;
   if (/^(?:https?:|\.{0,2}\/|#|\/\^|\^)/.test(text)) return false;
-  // Words on a screen in another language. Keys and nearly all passwords are written in plain letters.
-  if (/[^\p{ASCII}]/u.test(text)) return false;
   const digits = text.match(/\d/g)?.length ?? 0;
+  // Words on a screen in another language, unless a password is set to something with a digit: `password = "geheimniß9"`.
+  if (/[^\p{ASCII}]/u.test(text) && !(PASSWORD_NAME.test(name) && value.isAssigned && digits > 0))
+    return false;
   const hasLetter = /[A-Za-z]/.test(text);
   if (PASSWORD_NAME.test(name)) {
     // "Password" and "Mot de passe" are words on a screen; `= "letmein"` is somebody's password.

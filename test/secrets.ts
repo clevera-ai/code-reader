@@ -35,6 +35,8 @@ const SECRETS: Record<string, string> = {
   "JSX attribute": `<Client apiKey={"${KEY}"} />`,
   "sign-in header": `Authorization: "Basic dXNlcjpwYXNzd29yZDEyMw=="`,
   "address with a key": `https://api.example.com/?api_key=${KEY}zz"`,
+  "address with a token": `git clone https://${KEY}@github.com/acme/app.git`,
+  "password with an accent": `password = "geheimniß9"`,
   "simple password": `password = "letmein"`,
   "password of several words": `password = "correct horse battery staple"`,
   "key in a translation file": `{"maps":{"title":"AI${"za"}SyA1234567890abcdefghijklmnopqrstuv"}}`,
@@ -59,6 +61,7 @@ const NOT_SECRETS: string[] = [
   `password: <your-password>`,
   `func signIn(password: String, token: Token)`,
   `maxTokens: 4096`,
+  `ssh://deploy-production@example.com/app`,
   `if (key === "Enter") submit()`,
   `<h2 key="limits">Up to 10 teammates</h2>`,
 ];
