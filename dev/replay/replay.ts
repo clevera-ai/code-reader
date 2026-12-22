@@ -154,7 +154,7 @@ export class Replay {
     return edits;
   }
 
-  editMany(edit: (text: string) => string, isFor = (_path: string) => true): string {
+  editMany(edit: (text: string) => string, isFor: (path: string) => boolean = () => true): string {
     const files = this.#filesWithFacts().filter(({ path }) => isFor(path));
     return commitWith(this.folder, this.head, this.#edited(files.slice(0, 150), edit));
   }

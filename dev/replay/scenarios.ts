@@ -102,7 +102,7 @@ export const SCENARIOS: Record<string, (replay: Replay) => Promise<void>> = {
     replay.world.clevera.readEverything = true;
     replay.world.models.faults = {
       ...NO_FAULTS,
-      tokensPerMinute: replay.tokensOfFirstReading / 15,
+      tokensPerMinute: Math.max(40_000, replay.tokensOfFirstReading / 15),
       slowMs: 5,
     };
     const end = await replay.goTo(replay.head, "small account", 1, { ownKeys: true });

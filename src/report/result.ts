@@ -117,6 +117,11 @@ export function countFiles(paths: string[]): number {
   return new Set(paths.map((path) => path.replace(/ \(part \d+\)$/, ""))).size;
 }
 
+/** Files without an extension are not read, so they are named too: a team may keep its commands in such files. */
 function languagesOf(snapshot: Snapshot): Receipt["languages"] {
-  return mapOf(snapshot).languages.slice(0, MOST_LANGUAGES);
+  const isUnnamed = ({ path, reason }: Snapshot["leftOut"][number]) =>
+    reason === "not source code" && !path.slice(path.lastIndexOf("/") + 1).includes(".");
+  const files = snapshot.leftOut.filter(isUnnamed).length;
+  const unnamed = files > 0 ? [{ name: "Files without an extension", files, read: false }] : [];
+  return [...mapOf(snapshot).languages.slice(0, MOST_LANGUAGES - unnamed.length), ...unnamed];
 }

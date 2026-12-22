@@ -95,6 +95,11 @@ export class FakeModels {
     const limit = this.faults.tokensPerMinute;
     if (limit === 0) return false;
     const now = Date.now();
+    if (tokens > limit) {
+      const error = { code: "rate_limit_exceeded", message: "Request too large for this account" };
+      send(response, 429, { error });
+      return true;
+    }
     const minutes = ((now - this.#bucket.at) * this.#speed) / 60_000;
     this.#bucket = { tokens: Math.min(limit, this.#bucket.tokens + minutes * limit), at: now };
     response.setHeader("x-ratelimit-limit-tokens", limit);

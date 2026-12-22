@@ -1,0 +1,82 @@
+/**
+ * A real reading of a clone on this computer, with your own AI keys. Nothing is sent to Clevera; the facts end in a folder.
+ * This costs money: CAP_USD is the most it may cost (5 by default).
+ *
+ *   OPENAI_API_KEY=… ANTHROPIC_API_KEY=… node dev/local.ts <clone> <commit> <folder for the result> [<folder of an earlier one>]
+ *
+ * With an earlier result it is an update: only what changed since then is read.
+ */
+import { execFileSync } from "node:child_process";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { readCommit } from "../src/fetch/snapshot.ts";
+import { openNotes } from "../src/notes/notes.ts";
+import { Checker, CHECKER_MODEL } from "../src/outbound/anthropic.ts";
+import { Keys } from "../src/outbound/keys.ts";
+import { OpenAI, READER_MODEL } from "../src/outbound/openai.ts";
+import { Budget } from "../src/outbound/pace.ts";
+import { readCode } from "../src/read/read-code.ts";
+import { startReading } from "../src/read/start-reading.ts";
+import { makeResult } from "../src/report/result.ts";
+import { RunLimits } from "../src/run-limits.ts";
+import type { KnownFact, Result } from "../src/types.ts";
+import { localArchive } from "./local-archive.ts";
+
+const [clone, wanted, folder, earlier] = process.argv.slice(2);
+if (!clone || !wanted || !folder) throw new Error("Needed: <clone> <commit> <folder for the result>");
+const { OPENAI_API_KEY: openai, ANTHROPIC_API_KEY: anthropic } = process.env;
+if (!openai || !anthropic) throw new Error("Needed: OPENAI_API_KEY and ANTHROPIC_API_KEY");
+
+const git = (...parts: string[]) =>
+  execFileSync("git", ["-C", clone, ...parts])
+    .toString()
+    .trim();
+const treeOf = (commit: string) => git("rev-parse", "--verify", `${commit}^{tree}`);
+mkdirSync(folder, { recursive: true });
+
+const startedAt = Date.now();
+const commit = git("rev-parse", "--verify", `${wanted}^{commit}`);
+const before = earlier ? readEarlier(earlier) : null;
+const budget = new Budget(Number(process.env.CAP_USD ?? 5));
+const limits = new RunLimits(300);
+const keys = new Keys({ openai, anthropic }, () => Promise.reject(new Error("Own keys are never renewed")));
+const access = {
+  ...{ keys, budget, limits },
+  log: (line: object) => appendFileSync(join(folder, "calls.ndjson"), `${JSON.stringify(line)}\n`),
+};
+const reader = new OpenAI(access);
+const checker = new Checker(access);
+
+const { reading, resumed } = await startReading({
+  ...{ limits, reader, checker, saved: null },
+  snapshot: await readCommit(localArchive(clone), commit),
+  known: before?.facts ?? [],
+  notes: before ? openNotes(before.result.sealed, treeOf(before.result.commit)) : null,
+  oldCode: before ? await readCommit(localArchive(clone), before.result.commit) : null,
+  onProgress: (stage, done, total) => console.log(stage, done, total, `$${budget.spent.toFixed(3)}`),
+});
+await readCode(reading, budget);
+const result = await makeResult(reading, {
+  ...{ kind: before ? "update" : "first", resumed, treeId: treeOf(commit), startedAt },
+  ...{ usd: budget.spent, models: [READER_MODEL, CHECKER_MODEL], secretsFoundLate: reader.secretsHidden },
+});
+writeFileSync(join(folder, "result.json"), JSON.stringify(result, null, 1));
+writeFileSync(join(folder, "facts.json"), JSON.stringify(factsAfter(before?.facts ?? [], result), null, 1));
+const { changes, same, absent, held, receipt } = result;
+console.log({
+  ...{ changes: changes.length, same: same.length, absent: absent.length, held: held.length },
+  ...receipt,
+});
+
+function readEarlier(from: string): { result: Result; facts: KnownFact[] } {
+  const read = (name: string) => JSON.parse(readFileSync(join(from, name), "utf8"));
+  return { result: read("result.json"), facts: read("facts.json") };
+}
+
+/** What Clevera would have after this result. */
+function factsAfter(known: KnownFact[], { changes, absent }: Result): KnownFact[] {
+  const facts = new Map(known.map((fact) => [fact.id, fact]));
+  for (const { id, fact } of changes) facts.set(id, { id, ...fact });
+  for (const { id } of absent) facts.delete(id);
+  return [...facts.values()];
+}

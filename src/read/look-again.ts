@@ -6,8 +6,10 @@
  * most like it; only when none has it, and no unit is left to read, it is absent.
  */
 import type { Evidence } from "../types.ts";
-import { compareWithCode } from "./compare.ts";
+import type { WrittenFact } from "./answers.ts";
+import { compareWithCode, type Judged } from "./compare.ts";
 import { likelyPlaces } from "./likely-places.ts";
+import { inPartsThatFit, partsOf } from "./parts.ts";
 import { recordNew, recordVerdicts } from "./read-unit.ts";
 import { succeeds } from "./read-units.ts";
 import { type Reading, waitingUnits } from "./reading.ts";
@@ -35,10 +37,21 @@ export async function lookAt(
   const changes = [...new Set(ids.flatMap((id) => reading.shownChanges.get(id) ?? []))];
   return succeeds(reading, async () => {
     const wantNew = questions.length > 0;
-    const { verdicts, written } = await compareWithCode(reading, { unit, ids, wantNew, changes, questions });
-    recordVerdicts(reading, unit, verdicts);
-    // These answer the checker, so it doesn't check them again.
-    recordNew(reading, unit, written, true);
+    await inPartsThatFit(reading, async () => {
+      const judged = new Map<string, Judged>();
+      const fresh: WrittenFact[] = [];
+      for (const part of partsOf(reading, unit)) {
+        const open = ids.filter((id) => (judged.get(id)?.verdict ?? "absent") === "absent");
+        if (open.length === 0) break;
+        const look = { unit: part, ids: open, wantNew, changes, questions };
+        const { verdicts, written } = await compareWithCode(reading, look);
+        for (const [id, verdict] of verdicts) judged.set(id, verdict);
+        fresh.push(...written);
+      }
+      recordVerdicts(reading, unit, judged);
+      // These answer the checker, so it doesn't check them again.
+      recordNew(reading, unit, fresh, true);
+    });
   });
 }
 

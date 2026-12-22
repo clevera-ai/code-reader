@@ -11,6 +11,7 @@ import type { Evidence, KnownFact, Notes, NotedUnit, ReadingPlan, Snapshot } fro
 import { piecesOf } from "../update/effects.ts";
 import { hasSameContent, noteUnits, OldCode } from "../update/what-changed.ts";
 import { likelyPlaces } from "./likely-places.ts";
+import { MOST_TOKENS_AT_ONCE } from "./parts.ts";
 import { planReading } from "./plan.ts";
 import { type Reading, SHARED_UNIT } from "./reading.ts";
 
@@ -43,6 +44,7 @@ export async function startReading(start: Start): Promise<{ reading: Reading; re
     told: new Map(),
     doubts: new Map(),
     lookAgain: new Map(),
+    tokensAtOnce: MOST_TOKENS_AT_ONCE,
     shownChanges: new Map(),
     guesses: new Map(),
     unchecked: new Set(notes?.unchecked),

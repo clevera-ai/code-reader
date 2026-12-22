@@ -36,6 +36,8 @@ export interface Reading {
   readonly checker: Checker;
   plan: ReadingPlan;
   plannedFiles: number;
+  /** The most code in one question; gets smaller when the AI account can't take that much. */
+  tokensAtOnce: number;
   /** In reading order. Those that are "waiting" are what is left to do. */
   readonly units: Map<string, NotedUnit>;
   readonly known: ReadonlyMap<string, KnownFact>;

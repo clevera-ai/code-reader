@@ -6,36 +6,42 @@ import type { NotedUnit } from "../types.ts";
 import type { WrittenFact } from "./answers.ts";
 import { compareWithCode, type Judged, writeFacts } from "./compare.ts";
 import { isSameText, newFactId, reworded, tidyFact, tidyWhy } from "./fact-text.ts";
-import { currentText, doubt, plainFact, type Reading, SHARED_UNIT, tell } from "./reading.ts";
+import { currentText, doubt, plainFact, type Reading, tell } from "./reading.ts";
+import { inPartsThatFit, type Part, partsOf } from "./parts.ts";
 import { reviewNewFacts } from "./review-new.ts";
-import { groupsOf } from "./together.ts";
 
-/** Units are made smaller than this; one that grew larger is read in parts instead of being cut. */
-const MOST_TOKENS_AT_ONCE = 100_000;
 const MOST_EVIDENCE_FILES = 12;
 
 export async function readUnit(reading: Reading, unit: NotedUnit): Promise<void> {
+  const known = knownFactsAt(reading, unit);
+  await inPartsThatFit(reading, async () => {
+    const { judged, written } = await readParts(reading, unit, known);
+    recordVerdicts(reading, unit, judged);
+    recordNew(reading, unit, written);
+    // Facts the model said nothing about are looked at again later in this run.
+    for (const id of known) if (!judged.has(id)) reading.lookAgain.set(id, []);
+    unit.state = "read";
+  });
+}
+
+async function readParts(reading: Reading, unit: Part, known: string[]) {
   const judged = new Map<string, Judged>();
   const written: WrittenFact[] = [];
-  let open = knownFactsAt(reading, unit);
   for (const part of partsOf(reading, unit)) {
-    const fresh = open.length === 0 ? await writeFacts(reading, part) : await compareAndWrite(part);
-    const known = [...judged.keys(), ...open].map((id) => currentText(reading, id)!.statement);
-    written.push(...(await reviewNewFacts(reading, part, fresh, known)));
+    // A fact that one part doesn't show may be in the next.
+    const open = known.filter((id) => (judged.get(id)?.verdict ?? "absent") === "absent");
+    let fresh: WrittenFact[];
+    if (open.length === 0) {
+      fresh = await writeFacts(reading, part);
+    } else {
+      const result = await compareWithCode(reading, { unit: part, ids: open, wantNew: true });
+      for (const [id, verdict] of result.verdicts) judged.set(id, verdict);
+      fresh = result.written;
+    }
+    const texts = known.map((id) => currentText(reading, id)!.statement);
+    written.push(...(await reviewNewFacts(reading, part, fresh, texts)));
   }
-  recordVerdicts(reading, unit, judged);
-  recordNew(reading, unit, written);
-  // Facts the model said nothing about are looked at again later in this run.
-  for (const id of open) if (!judged.has(id)) reading.lookAgain.set(id, []);
-  unit.state = "read";
-
-  /** A fact that one part doesn't show may be in the next. */
-  async function compareAndWrite(part: Pick<NotedUnit, "id" | "files">): Promise<WrittenFact[]> {
-    const result = await compareWithCode(reading, { unit: part, ids: open, wantNew: true });
-    for (const [id, verdict] of result.verdicts) judged.set(id, verdict);
-    open = open.filter((id) => (judged.get(id)?.verdict ?? "absent") === "absent");
-    return result.written;
-  }
+  return { judged, written };
 }
 
 /** Known facts this unit has to answer for: found here before, or most likely to be here. */
@@ -47,12 +53,6 @@ function knownFactsAt(reading: Reading, unit: NotedUnit): string[] {
     if (place === unit.id && !reading.told.has(id)) ids.push(id);
   }
   return ids;
-}
-
-function partsOf(reading: Reading, unit: NotedUnit): Pick<NotedUnit, "id" | "files">[] {
-  if (unit.id === SHARED_UNIT) return [unit];
-  const sizeOf = (path: string) => reading.snapshot.files.get(path)?.tokens ?? 0;
-  return groupsOf(unit.files, sizeOf, MOST_TOKENS_AT_ONCE).map((files) => ({ id: unit.id, files }));
 }
 
 export function recordVerdicts(

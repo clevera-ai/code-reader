@@ -2,6 +2,7 @@
  * Clevera's side of the agreement, in memory: starts readings, keeps notes and checkpoints, checks every result and merges
  * it. Anything the reader sends that breaks the agreement is written down in `problems`.
  */
+import { isSameText } from "../../src/read/fact-text.ts";
 import type { Fact, KnownFact, Result } from "../../src/types.ts";
 
 interface Stored {
@@ -169,11 +170,28 @@ export class FakeClevera {
     return unknown ? "a list names a fact nobody knows" : null;
   }
 
+  /** A new id with exactly the text of a fact that is gone, absent or not mentioned is that fact. */
+  #recognize(result: Result): void {
+    const mentioned = new Set([...result.same, ...result.held.map(({ id }) => id)]);
+    for (const { id } of result.changes) mentioned.add(id);
+    for (const { id, change, fact } of result.changes) {
+      if (change !== "new" || this.facts.has(id)) continue;
+      const same = [...this.facts].find(
+        ([old, stored]) => !mentioned.has(old) && isSameText(stored.fact, fact),
+      );
+      if (same) this.facts.delete(same[0]);
+    }
+  }
+
   #merge(result: Result): void {
+    this.#recognize(result);
     for (const { id, fact } of result.changes) this.facts.set(id, { fact, presence: "present" });
     for (const id of result.same) this.facts.get(id)!.presence = "present";
     for (const { id } of result.held) this.facts.get(id)!.presence = "held";
-    for (const { id } of result.absent) this.facts.get(id)!.presence = "gone";
+    for (const { id } of result.absent) {
+      const stored = this.facts.get(id);
+      if (stored) stored.presence = "gone";
+    }
   }
 }
 
