@@ -1,15 +1,17 @@
 /**
  * A second, stronger model checks new and changed facts, area by area: contradictions, gaps, internal details. It sees
- * facts and never the code; its questions go back to the reader, who has the code. What it could not check stays marked, is
- * counted in the receipt, and is checked in the next run.
+ * facts and never the code; its questions go back to the reader, who has the code. A fact that doesn't pass the safety check
+ * could quote code, so it isn't shown. What was not checked stays marked, is counted in the receipt, and is checked in the
+ * next run.
  */
 import { ModelError } from "../outbound/model-error.ts";
+import { checkFacts } from "../protect/safety-check.ts";
 import type { Fact } from "../types.ts";
 import { CHECK, type CheckAnswer } from "./answers.ts";
 import { newFactId, tidyFact } from "./fact-text.ts";
 import { lookAt } from "./look-again.ts";
 import { factLine, fenced, promptFrom, shortNames } from "./prompt.ts";
-import { currentText, plainFact, type Reading, tell } from "./reading.ts";
+import { currentText, plainFact, type Reading, tell, type ToldFact } from "./reading.ts";
 import { forEachTogether } from "./together.ts";
 
 const FACTS_AT_ONCE = 150;
@@ -30,7 +32,10 @@ export async function checkNewAndChanged(reading: Reading): Promise<void> {
       tell(reading, { id, fact: plainFact(known), change: "same", why: "", ...home, checked: false });
     }
   }
-  const parts = partsToCheck(reading);
+  const unchecked = [...reading.told.values()].filter(({ checked }) => !checked);
+  const texts = unchecked.map(({ id, fact }) => ({ id, fact, why: "" }));
+  const { safe } = await checkFacts(texts, reading.snapshot);
+  const parts = partsToCheck(unchecked.filter(({ id }) => safe.has(id)));
   let done = 0;
   reading.onProgress("checking", done, parts.length);
   await forEachTogether(parts, async (part) => {
@@ -40,11 +45,9 @@ export async function checkNewAndChanged(reading: Reading): Promise<void> {
 }
 
 /** Small areas go together, large ones in parts. */
-function partsToCheck(reading: Reading): Part[] {
+function partsToCheck(facts: ToldFact[]): Part[] {
   const byArea = new Map<string, string[]>();
-  for (const { id, fact, checked } of reading.told.values()) {
-    if (!checked) byArea.set(fact.area, [...(byArea.get(fact.area) ?? []), id]);
-  }
+  for (const { id, fact } of facts) byArea.set(fact.area, [...(byArea.get(fact.area) ?? []), id]);
   const parts: Part[] = [];
   let small: Part = { area: "", ids: [] };
   for (const [area, ids] of byArea) {
