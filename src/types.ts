@@ -55,7 +55,7 @@ export interface Receipt {
   units_total: number;
   units_read: number;
   secrets_hidden: number;
-  facts_blocked: number;
+  /** Facts that were held back by the safety check, new and known ones. */
   facts_held: number;
   /** Units left for the next run. */
   not_read: number;
@@ -100,9 +100,13 @@ export interface SourceFile {
 export interface Wording {
   /** Folder of the app the text belongs to; "" for the whole repository. */
   root: string;
+  /** Texts from a file such as `team.json` are under `team.invite`, and under `invite` too when no other file has that key. */
   texts: Map<string, string>;
+  /** The names of those files, such as `team`. */
+  namespaces: string[];
 }
 
+/** `interface text` is not lost: it is taken apart by key and goes along with the files that use it. */
 export type LeftOutReason =
   | "hidden file"
   | "secret or key file"
@@ -116,9 +120,11 @@ export type LeftOutReason =
   | "binary"
   | "too large"
   | "database migration"
+  | "interface text"
   | "other language"
   | "not source code"
-  | "link or unsafe path";
+  | "link or unsafe path"
+  | "another repository";
 
 /** What the plan decided about reading a repository. `shared` files go along with every unit. */
 export interface ReadingPlan {
