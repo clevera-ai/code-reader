@@ -124,6 +124,11 @@ export class Budget {
     this.#limit = cap;
   }
 
+  /** What may still be spent, calls that are running left out. */
+  get left(): number {
+    return Math.max(0, this.#limit - this.spent);
+  }
+
   /** Leaves this share of the money for later steps. */
   keepBack(share: number): void {
     this.#limit = this.cap * (1 - share);

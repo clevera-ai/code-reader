@@ -8,16 +8,15 @@ const LONGEST_COMPARISON_MS = 2000;
 
 /** Languages where spaces at the start of a line, or line ends, carry meaning. */
 const SPACES_MATTER = new Set([
-  "python",
-  "yaml",
-  "haml",
-  "slim",
-  "pug",
-  "coffeescript",
-  "sass",
-  "stylus",
-  "f#",
-  "nim",
+  "Python",
+  "YAML",
+  "Haml",
+  "Slim",
+  "Pug",
+  "CoffeeScript",
+  "Elm",
+  "F#",
+  "Haskell",
 ]);
 
 export function diffOf(path: string, before: string, after: string): string {
@@ -37,13 +36,16 @@ function changedLines(path: string, before: string, after: string): string {
 
 /** True when only spaces and line breaks differ, and they mean nothing in this language. */
 export function isOnlyFormatting(before: SourceFile, after: SourceFile): boolean {
-  if (before.language === null || SPACES_MATTER.has(before.language.toLowerCase())) return false;
+  if (before.language === null || SPACES_MATTER.has(before.language)) return false;
   return withoutLayout(before.text) === withoutLayout(after.text);
 }
 
 /** Spaces between two words stay, because "Sign in" and "Signin" are different labels; spaces beside a symbol go. */
 function withoutLayout(text: string): string {
-  return text.replace(/\s+/g, " ").replace(/ ?([^\p{L}\p{N}_ ]) ?/gu, "$1");
+  return text
+    .trim()
+    .replace(/\s+/g, " ")
+    .replace(/ ?([^\p{L}\p{N}_ ]) ?/gu, "$1");
 }
 
 /** The part of a diff that was removed or added, for finding facts that share words with it. */

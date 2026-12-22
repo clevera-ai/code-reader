@@ -43,17 +43,33 @@ export class OldCode {
     this.#oldPaths = new Map([...moved].map(([from, to]) => [to, from]));
   }
 
+  /**
+   * An edited file can bring files along that it uses. When the edit was only layout, nothing new is used, so the unit stays
+   * as it was. Files that are new, or are in no other unit, stay in it.
+   */
+  withoutNeedlessFiles(unit: NotedUnit, before: NotedUnit, isElsewhere: (path: string) => boolean): string[] {
+    const oldPathOf = (path: string) => this.#oldPaths.get(path) ?? path;
+    const isAdded = (path: string) => !(oldPathOf(path) in before.hashes);
+    const isUntouched = unit.files.every((path) => isAdded(path) || this.#isSameBarLayout(path, before));
+    if (!isUntouched) return unit.files;
+    return unit.files.filter(
+      (path) => !isAdded(path) || !this.#old.files.has(oldPathOf(path)) || !isElsewhere(path),
+    );
+  }
+
   /** True when the unit holds the same files as before and every change in them is only layout. */
   isOnlyReformatted(unit: NotedUnit, before: NotedUnit): boolean {
     const paths = Object.keys(unit.hashes);
     if (unit.wording !== before.wording || paths.length !== Object.keys(before.hashes).length) return false;
-    return paths.every((path) => {
-      const oldPath = this.#oldPaths.get(path) ?? path;
-      if (unit.hashes[path] === before.hashes[oldPath]) return true;
-      const old = this.#old.files.get(oldPath);
-      const now = this.#now.files.get(path);
-      return old !== undefined && now !== undefined && oldPath in before.hashes && isOnlyFormatting(old, now);
-    });
+    return paths.every((path) => this.#isSameBarLayout(path, before));
+  }
+
+  #isSameBarLayout(path: string, before: NotedUnit): boolean {
+    const oldPath = this.#oldPaths.get(path) ?? path;
+    const now = this.#now.files.get(path);
+    if (now !== undefined && now.hash === before.hashes[oldPath]) return true;
+    const old = this.#old.files.get(oldPath);
+    return old !== undefined && now !== undefined && oldPath in before.hashes && isOnlyFormatting(old, now);
   }
 
   /** Path → diff, for every file that is in both commits and reads differently now, and for the text on screen. */

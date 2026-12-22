@@ -16,7 +16,7 @@ const SHARE_FOR_CHECKING = 0.2;
 
 export async function readCode(reading: Reading, budget: Budget): Promise<void> {
   budget.keepBack(SHARE_FOR_CHECKING);
-  await readUnits(reading);
+  await readUnits(reading, budget);
   budget.release();
   reading.limits.startFinishing();
 

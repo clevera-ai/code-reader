@@ -46,6 +46,8 @@ export interface Reading {
   readonly doubts: Map<string, Doubt>;
   /** Known facts to look at again although their own unit didn't change, with the changes elsewhere that may touch them. */
   readonly lookAgain: Map<string, string[]>;
+  /** The changes a fact was already looked at with. Whoever looks at it once more in this run must see them too. */
+  readonly shownChanges: Map<string, string[]>;
   /** For known facts without a home: the units whose text is most like them, best first. */
   readonly guesses: Map<string, string[]>;
   /** Known facts the second model didn't check in an earlier run. */

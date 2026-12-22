@@ -20,6 +20,10 @@ const LEAST_LIKENESS = 0.3;
 /** Enough when the change also removes a number the fact states. */
 const LEAST_LIKENESS_WITH_NUMBER = 0.1;
 const SHORTEST_LABEL = 3;
+/** Text as it stands in code: between quotes, or between > and <. */
+const TEXT_IN_CODE = /["'`>]([^"'`<>\n]{3,80})["'`<]/g;
+/** Text on screen as it stands in our own list of it: `team.invite = Invite people`. */
+const TEXT_IN_LIST = /^[^=\s]+ = (.{3,80})$/gm;
 
 interface Suspicion {
   change: string;
@@ -67,8 +71,14 @@ function candidates(facts: KnownFact[], index: LikenessIndex<KnownFact>, change:
   // Lines that were only added make new facts, but no old fact wrong.
   if (removed.trim() === "") return [];
   const isGone = (text: string) => removed.includes(text) && !added.includes(text);
+  const texts = [...removed.matchAll(TEXT_IN_CODE), ...removed.matchAll(TEXT_IN_LIST)].map(
+    ([, text]) => text,
+  );
+  const goneTexts = [...new Set(texts)].filter(isGone);
   const found = new Set<KnownFact>();
   for (const fact of facts) {
+    const said = [fact.statement, ...fact.steps].join("\n");
+    if (goneTexts.some((text) => said.includes(text))) found.add(fact);
     const names = [fact.area, fact.screen, ...fact.labels].filter((name) => name.length >= SHORTEST_LABEL);
     if (names.some(isGone)) found.add(fact);
   }

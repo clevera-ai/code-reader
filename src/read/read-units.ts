@@ -3,26 +3,35 @@
  * when the provider is out of reach; what was not read stays "waiting" and is where the next run goes on.
  */
 import { ModelError } from "../outbound/model-error.ts";
+import type { Budget } from "../outbound/pace.ts";
 import { readUnit } from "./read-unit.ts";
 import { type Reading, waitingUnits } from "./reading.ts";
-import { forEachTogether } from "./together.ts";
+import { AT_ONCE, forEachTogether } from "./together.ts";
 
 /** So many units without an answer, with none in between that got one, mean that the provider is down. */
 const FAILURES_IN_A_ROW = 20;
+/** More than a unit with all its calls costs. */
+const MOST_USD_PER_UNIT = 0.12;
 
-export async function readUnits(reading: Reading): Promise<void> {
+export async function readUnits(reading: Reading, budget: Budget): Promise<void> {
   const total = waitingUnits(reading).length;
   // A unit that got no answer is tried once more after all others.
   for (let round = 1; round <= 2; round++) {
     let failures = 0;
+    // With little money left, units started together would use it up before any of them is finished.
+    const affordable = Math.max(1, Math.floor(budget.left / MOST_USD_PER_UNIT));
     reading.onProgress("reading", total - waitingUnits(reading).length, total);
-    await forEachTogether(waitingUnits(reading), async (unit) => {
-      if (reading.limits.readingIsOver) return;
-      const isRead = await succeeds(reading, () => readUnit(reading, unit));
-      failures = isRead ? 0 : failures + 1;
-      if (failures >= FAILURES_IN_A_ROW) reading.limits.stopReading("provider");
-      reading.onProgress("reading", total - waitingUnits(reading).length, total);
-    });
+    await forEachTogether(
+      waitingUnits(reading),
+      async (unit) => {
+        if (reading.limits.readingIsOver) return;
+        const isRead = await succeeds(reading, () => readUnit(reading, unit));
+        failures = isRead ? 0 : failures + 1;
+        if (failures >= FAILURES_IN_A_ROW) reading.limits.stopReading("provider");
+        reading.onProgress("reading", total - waitingUnits(reading).length, total);
+      },
+      Math.min(AT_ONCE, affordable),
+    );
   }
 }
 

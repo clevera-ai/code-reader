@@ -43,6 +43,7 @@ export async function startReading(start: Start): Promise<{ reading: Reading; re
     told: new Map(),
     doubts: new Map(),
     lookAgain: new Map(),
+    shownChanges: new Map(),
     guesses: new Map(),
     unchecked: new Set(notes?.unchecked),
     diffs: new Map(),
@@ -105,7 +106,7 @@ async function planFor(
 
 function unitsOf(snapshot: Snapshot, plan: ReadingPlan, before: Notes | null): NotedUnit[] {
   const own = before && { ...before, units: before.units.filter(({ id }) => id !== SHARED_UNIT) };
-  const units = mostUsefulFirst(makeUnits(snapshot, plan, own), snapshot, plan);
+  const units = mostUsefulFirst(makeUnits(snapshot, plan, own), snapshot);
   const shared = { id: SHARED_UNIT, name: "What belongs to the whole app", files: plan.shared };
   return noteUnits(plan.shared.length > 0 ? [shared, ...units] : units, snapshot);
 }
@@ -113,6 +114,7 @@ function unitsOf(snapshot: Snapshot, plan: ReadingPlan, before: Notes | null): N
 function takeNotes(reading: Reading, notes: Notes, oldCode: Snapshot | null): void {
   const moved = movedFiles(reading.snapshot, notes);
   const old = oldCode && new OldCode(oldCode, reading.snapshot, moved);
+  if (old) dropNeedlessFiles(reading, notes, old);
   for (const before of notes.units) {
     const unit = reading.units.get(before.id);
     if (!unit || before.state !== "read") continue;
@@ -132,6 +134,21 @@ function takeNotes(reading: Reading, notes: Notes, oldCode: Snapshot | null): vo
       .flatMap((path) => reading.diffs.get(path) ?? [])
       .filter((diff) => piecesOf(diff).length === 1);
     if (changes.length > 0) reading.lookAgain.set(id, changes);
+  }
+}
+
+function dropNeedlessFiles(reading: Reading, notes: Notes, old: OldCode): void {
+  const uses = new Map<string, number>();
+  const count = (path: string, by: number) => uses.set(path, (uses.get(path) ?? 0) + by);
+  for (const { files } of reading.units.values()) for (const path of files) count(path, 1);
+  for (const before of notes.units) {
+    const unit = reading.units.get(before.id);
+    if (!unit) continue;
+    const files = old.withoutNeedlessFiles(unit, before, (path) => uses.get(path)! > 1);
+    if (files.length === unit.files.length) continue;
+    for (const path of unit.files) if (!files.includes(path)) count(path, -1);
+    const [noted] = noteUnits([{ id: unit.id, name: unit.name, files }], reading.snapshot);
+    reading.units.set(unit.id, noted!);
   }
 }
 

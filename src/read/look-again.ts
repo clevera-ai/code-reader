@@ -28,7 +28,11 @@ export async function lookAt(
 ): Promise<boolean> {
   const unit = reading.units.get(unitId);
   if (!unit || ids.length === 0) return true;
-  const changes = [...new Set(ids.flatMap((id) => reading.lookAgain.get(id) ?? []))];
+  for (const id of ids) {
+    const changes = reading.lookAgain.get(id) ?? [];
+    if (changes.length > 0) reading.shownChanges.set(id, changes);
+  }
+  const changes = [...new Set(ids.flatMap((id) => reading.shownChanges.get(id) ?? []))];
   return succeeds(reading, async () => {
     const wantNew = questions.length > 0;
     const { verdicts, written } = await compareWithCode(reading, { unit, ids, wantNew, changes, questions });

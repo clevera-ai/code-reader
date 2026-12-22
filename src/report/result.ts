@@ -26,6 +26,7 @@ export interface RunFacts {
 }
 
 export async function makeResult(reading: Reading, run: RunFacts): Promise<Result> {
+  leaveUncompared(reading);
   const settled = settle(reading);
   const released = await release(reading, settled);
   leaveRestForNextRun(reading, released);
@@ -43,6 +44,18 @@ export async function makeResult(reading: Reading, run: RunFacts): Promise<Resul
     sealed: lockNotes(notes, run.treeId),
     receipt: receiptFor(reading, notes, released, run),
   };
+}
+
+/**
+ * A new fact that could not be compared with the known ones may be one of them in other words, so it isn't sent. Its unit
+ * is read again in the next run.
+ */
+function leaveUncompared(reading: Reading): void {
+  for (const [id, { change, compared, unit }] of reading.told) {
+    if (change !== "new" || compared) continue;
+    reading.told.delete(id);
+    reading.units.get(unit)!.state = "waiting";
+  }
 }
 
 /** More than Clevera takes at once is not cut off: the units it comes from are read again next time. */
