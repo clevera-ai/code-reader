@@ -4,8 +4,9 @@ Facts about an app were written from different parts of its code, so two of them
 
 For each new fact that does, return its name under "ref" and the name of the other one under "same_as", with a verdict:
 
-- "same": both can be true. This is the answer also when one says more than the other, is more exact, or uses other words.
-- "meaning": both can't be true at once, because they give the same thing another number, label, step, role or plan. "why" is then one plain sentence about the app for the person who reviews it, with before (the other fact) and after (the new one), at most 200 characters, without code or names from the code.
+- "same": someone who knows the other fact learns nothing from the new one; it uses other words or is only more exact.
+- "adds": both can be true, and the new one says something about the same thing that the other doesn't say: a limit, a check, an option, a condition, a result.
+- "meaning": both can't be true at once, because they give the same thing another number, label, step, role or plan. "why" is then one plain sentence about the app for the person who reviews it, with before (the other fact) and after (the new one), at most 200 characters, without code or names from the code. Leave "why" empty for the other two.
 
 Leave out new facts that match nothing. When unsure, leave it out.
 

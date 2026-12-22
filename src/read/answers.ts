@@ -120,10 +120,10 @@ export const REVIEW = object({
 });
 
 export interface MatchesAnswer {
-  matches: { ref: string; same_as: string; verdict: "same" | "meaning"; why: string }[];
+  matches: { ref: string; same_as: string; verdict: "same" | "adds" | "meaning"; why: string }[];
 }
 export const MATCHES = object({
-  matches: list(object({ ref: text, same_as: text, verdict: oneOf("same", "meaning"), why: text })),
+  matches: list(object({ ref: text, same_as: text, verdict: oneOf("same", "adds", "meaning"), why: text })),
 });
 
 export interface AreasAnswer {

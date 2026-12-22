@@ -33,7 +33,7 @@ interface Question {
   others: Other[];
 }
 
-type Match = { id: string; verdict: "same" | "meaning"; why: string };
+type Match = { id: string; verdict: "same" | "adds" | "meaning"; why: string };
 
 export async function matchNewFacts(reading: Reading): Promise<void> {
   const fresh = [...reading.told.values()].filter((told) => told.change === "new" && !told.compared);
@@ -54,12 +54,13 @@ export async function matchNewFacts(reading: Reading): Promise<void> {
   // Marked and merged without a pause between: a checkpoint of the one without the other would lose the match for ever.
   for (const each of compared) each.compared = true;
   const contested = mergeMatches(reading, fresh, matches);
-  const { inDoubt, unanswered } = await askAboutContested(reading, contested);
+  const { inDoubt, unanswered, apart } = await askAboutContested(reading, contested);
   const isOpen = new Set(unanswered.map((each) => each.fresh));
   for (const each of inDoubt)
     giveText(reading, each.fresh, reading.known.get(each.id)!, matches.get(each.fresh.id)!);
+  for (const each of apart) each.fresh.compared = true;
   for (const { id, fresh: each } of contested) {
-    if (isOpen.has(each)) continue;
+    if (isOpen.has(each) || each.compared) continue;
     addPlace(reading, id, each);
     reading.told.delete(each.id);
   }
@@ -155,9 +156,11 @@ function mergeMatches(reading: Reading, fresh: ToldFact[], matches: Map<string, 
     const target = mergedInto.get(match.id) ?? match.id;
     const known = reading.known.get(target);
     const gone = reading.gone.get(target);
+    // Two new facts that each say something of their own both stay.
+    if (match.verdict === "adds" && !known && !gone) continue;
     if (known && isContested(reading, known, match)) {
       each.compared = false;
-      contested.push({ id: target, fresh: each });
+      contested.push({ id: target, fresh: each, addsToIt: match.verdict === "adds" });
     } else {
       if (known) giveToKnown(reading, each, known, match);
       else if (gone) bringBack(reading, each, gone, match);
@@ -169,8 +172,12 @@ function mergeMatches(reading: Reading, fresh: ToldFact[], matches: Map<string, 
   return contested;
 }
 
-/** Nobody has found the known fact in the code in this reading. */
+/**
+ * Nobody has found the known fact in the code in this reading. Or the new one says more: in an update that is news, which
+ * must not get lost; in a full reading it was so all along, and the known fact stays as a person approved it.
+ */
 function isContested(reading: Reading, known: KnownFact, match: Match): boolean {
+  if (match.verdict === "adds") return reading.hasOldCode;
   return match.verdict === "meaning" && !reading.told.has(known.id);
 }
 
@@ -196,7 +203,7 @@ function giveText(reading: Reading, fresh: ToldFact, known: KnownFact, match: Ma
   const { unit, files, checked } = fresh;
   const also = home ? placesOf({ ...home, unit }, fresh) : [];
   const text = plainFact(known);
-  if (match.verdict === "same") {
+  if (match.verdict !== "meaning") {
     tell(reading, { id: known.id, fact: text, change: "same", why: "", unit, files, also });
     return;
   }
@@ -208,7 +215,7 @@ function giveText(reading: Reading, fresh: ToldFact, known: KnownFact, match: Ma
 /** A fact that left the code earlier is there again, for example after a revert. Clevera still has it, with its decision. */
 function bringBack(reading: Reading, fresh: ToldFact, gone: KnownFact & Evidence, match: Match): void {
   if (addPlace(reading, gone.id, fresh)) return;
-  const fact = match.verdict === "same" ? plainFact(gone) : fresh.fact;
+  const fact = match.verdict !== "meaning" ? plainFact(gone) : fresh.fact;
   const why = match.why || "This is in the app again.";
   const { unit, files, also, checked } = fresh;
   tell(reading, { id: gone.id, fact, change: "meaning", why, unit, files, also, checked });

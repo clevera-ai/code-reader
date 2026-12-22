@@ -31,7 +31,7 @@ interface AskAgain {
 
 /**
  * Asks the reader about known facts in one unit. The first time it sees the files they rest on; when it didn't find a fact
- * there, or has questions to answer, the whole unit. False: there was no answer.
+ * there, or has questions and no files to look at, the whole unit. False: there was no answer.
  */
 export async function askAgain(
   reading: Reading,
@@ -50,7 +50,8 @@ export async function askAgain(
     // An answer to the checker may be a new fact, but not in an update, where it would be about code nobody touched.
     const wantNew = questions.length > 0 && !reading.hasOldCode;
     const isWhole =
-      questions.length > 0 || ids.some((id) => reading.doubts.has(id) || !reading.homes.has(id));
+      (questions.length > 0 && files.length === 0) ||
+      ids.some((id) => reading.doubts.has(id) || !reading.homes.has(id));
     const paths = [...files, ...ids.flatMap((id) => reading.homes.get(id)?.files ?? [])];
     const view = isWhole ? unit : viewOf(reading, unit, paths);
     await inPartsThatFit(reading, async () => {
