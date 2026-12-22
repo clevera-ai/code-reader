@@ -1,5 +1,10 @@
-/** STUB: real code follows. */
+/**
+ * The last check before anything leaves for Clevera. Every text of a fact goes through it: also its address, roles, plans,
+ * labels, values and the sentence that says why it changed. A fact with one bad text is held back as a whole.
+ */
 import type { Fact, Snapshot } from "../types.ts";
+import { isRoute, TELLTALES, wordsOfRoute } from "./telltale.ts";
+import { Traces } from "./traces.ts";
 
 export interface FactToCheck {
   id: string;
@@ -15,12 +20,78 @@ export interface SafetyResult {
   labelsNotFound: Map<string, string[]>;
 }
 
+const KINDS = new Set(["task", "screen", "action", "field", "limit", "permission", "message", "setting"]);
+const GATES = new Set(["none", "flag", "plan", "role", "unknown"]);
+/** The name of a role or a plan is short. Anything longer is something else in the wrong place. */
+const LONGEST_NAME = 60;
+
 /** Give it all facts at once: it goes through the whole code each time. It pauses now and then so progress can be sent. */
-export async function checkFacts(_facts: FactToCheck[], _snapshot: Snapshot): Promise<SafetyResult> {
-  throw new Error("not built yet");
+export async function checkFacts(facts: FactToCheck[], snapshot: Snapshot): Promise<SafetyResult> {
+  const traces = new Traces();
+  for (const { fact, why } of facts) {
+    for (const text of textsOf(fact, why)) expect(text, traces);
+    for (const label of fact.labels) traces.expectLabel(label);
+    for (const word of wordsOfRoute(fact.route)) traces.expectRouteWord(word);
+  }
+  if (facts.length > 0) await traces.lookThrough(snapshot);
+
+  const result: SafetyResult = { safe: new Set(), blocked: new Map(), labelsNotFound: new Map() };
+  for (const { id, fact, why } of facts) {
+    const reasons = new Set([
+      ...reasonsInFields(fact, traces),
+      ...textsOf(fact, why).flatMap((text) => reasonsIn(text, traces)),
+    ]);
+    if (reasons.size > 0) result.blocked.set(id, [...reasons]);
+    else result.safe.add(id);
+    const notFound = fact.labels.filter((label) => !traces.isOnScreen(label));
+    if (notFound.length > 0) result.labelsNotFound.set(id, notFound);
+  }
+  return result;
 }
 
 /** The same check for a single text. Reasons; empty means safe. */
-export async function checkText(_text: string, _snapshot: Snapshot): Promise<string[]> {
-  throw new Error("not built yet");
+export async function checkText(text: string, snapshot: Snapshot): Promise<string[]> {
+  const traces = new Traces();
+  expect(text, traces);
+  await traces.lookThrough(snapshot);
+  return [...new Set(reasonsIn(text, traces))];
+}
+
+/** Every text there is, found by walking through the fact: a field added later can't be forgotten here. */
+function textsOf(fact: Fact, why: string): string[] {
+  const texts: string[] = [why];
+  const collect = (value: unknown) => {
+    if (typeof value === "string") texts.push(value);
+    else if (typeof value === "object" && value !== null) Object.values(value).forEach(collect);
+  };
+  // The address has its own, stricter check.
+  collect({ ...fact, route: "" });
+  return texts.filter((text) => text !== "");
+}
+
+function expect(text: string, traces: Traces): void {
+  traces.expectText(text);
+  for (const telltale of TELLTALES) {
+    if (telltale.isFineOnScreen) for (const part of telltale.find(text)) traces.expectOnScreen(part);
+  }
+}
+
+function reasonsIn(text: string, traces: Traces): string[] {
+  const reasons = traces.reasonsFor(text);
+  for (const { reason, find, isFineOnScreen } of TELLTALES) {
+    const parts = find(text);
+    if (parts.some((part) => !isFineOnScreen || !traces.isPartOfScreen(part))) reasons.push(reason);
+  }
+  return reasons;
+}
+
+/** Fields with a fixed form. Free text in them would be a way around the checks. */
+function reasonsInFields(fact: Fact, traces: Traces): string[] {
+  const reasons: string[] = [];
+  if (!KINDS.has(fact.kind) || !GATES.has(fact.gate)) reasons.push("unknown kind");
+  if (fact.route !== "" && !isRoute(fact.route)) reasons.push("not an address");
+  else if (!wordsOfRoute(fact.route).every((word) => traces.isRouteWord(word)))
+    reasons.push("unknown address");
+  if ([...fact.roles, ...fact.plans].some((name) => name.length > LONGEST_NAME)) reasons.push("not a name");
+  return reasons;
 }

@@ -1,0 +1,232 @@
+/**
+ * Finds what facts have in common with the source code: copied code or comments, names from the code, names of people.
+ *
+ * Facts are few and code is large. So the pieces of the facts are collected first, and the code is gone through once to see
+ * which of them occur in it. The time grows with the size of the code plus the size of the facts, never with both multiplied.
+ */
+import { setImmediate as pause } from "node:timers/promises";
+import type { Snapshot } from "../types.ts";
+import { sourcePartsOf, type SourceParts } from "./source-parts.ts";
+
+/** So many words in a row are the same only when one was copied from the other. */
+const WORDS_IN_A_ROW = 6;
+/** The same for pieces of code: names, numbers and signs. */
+const CODE_PIECES_IN_A_ROW = 8;
+const FILES_BETWEEN_PAUSES = 200;
+
+/** `teamInvite`, `team_invite`, `TeamInvite`, `MAX_SEATS`, `billing.maxSeats` */
+const CODE_NAME = /\b(?:[a-z]+[A-Z]\w*|[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]*)+|\w+_\w+|[a-z]\w*(?:\.[a-z]\w*)+)\b/g;
+const IDENTIFIER = /[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*){0,4}/g;
+/** A word with a capital in the middle of a sentence: in a comment, often the name of a colleague or a customer. */
+const NAME_IN_SENTENCE = /(?<=[\p{L}\p{N},;'")] )\p{Lu}\p{Ll}{2,30}(?![\p{L}\p{N}])/gu;
+const CAPITAL_WORD = /(?<![\p{L}\p{N}])\p{Lu}\p{Ll}{2,30}(?![\p{L}\p{N}])/gu;
+
+export function wordsOf(text: string): string[] {
+  return text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+}
+
+function codePiecesOf(text: string): string[] {
+  return text.match(/[A-Za-z_$][\w$]*|\d+|[^\s\w]/g) ?? [];
+}
+
+/** All rows of `length` neighbours, each as one text. */
+function rowsOf(pieces: string[], length: number): string[] {
+  const rows: string[] = [];
+  for (let start = 0; start + length <= pieces.length; start++) {
+    rows.push(pieces.slice(start, start + length).join(" "));
+  }
+  return rows;
+}
+
+/** The form in which two texts on screen count as the same. */
+export function plainText(text: string): string {
+  return text
+    .replace(/\s+/g, " ")
+    .replace(/[\s:…*]+$/, "")
+    .trim()
+    .toLowerCase();
+}
+
+/** Pieces to look for. `found` holds those that occurred. */
+class Wanted {
+  readonly found = new Set<string>();
+  private readonly wanted = new Set<string>();
+  /** The first word of each row; most places in the code can be passed over by this alone. */
+  private readonly firstPieces = new Set<string>();
+
+  add(piece: string): void {
+    this.wanted.add(piece);
+    const space = piece.indexOf(" ");
+    this.firstPieces.add(space < 0 ? piece : piece.slice(0, space));
+  }
+
+  get isEmpty(): boolean {
+    return this.wanted.size === 0;
+  }
+
+  look(piece: string): void {
+    if (this.wanted.has(piece)) this.found.add(piece);
+  }
+
+  lookForRows(pieces: string[], length: number): void {
+    for (let start = 0; start + length <= pieces.length; start++) {
+      if (this.firstPieces.has(pieces[start]!)) this.look(pieces.slice(start, start + length).join(" "));
+    }
+  }
+}
+
+export class Traces {
+  private readonly codeRows = new Wanted();
+  private readonly commentRows = new Wanted();
+  private readonly codeNames = new Wanted();
+  private readonly peopleNames = new Wanted();
+  private readonly ordinaryWords = new Wanted();
+  private readonly routeWords = new Wanted();
+  private readonly shownRows = new Wanted();
+  private readonly shownWords = new Wanted();
+  private readonly shownTexts = new Wanted();
+  /** Longer texts of the facts that are fine only when they are part of a text on screen, such as an email address. */
+  private readonly shownParts = new Set<string>();
+  private readonly foundParts = new Set<string>();
+  /** Labels by their longest word, to compare them with texts that are filled in, such as `Invite {name}`. */
+  private readonly labelsByWord = new Map<string, Set<string>>();
+
+  /** Tell it every text first; then `lookThrough` the code; then ask. */
+  expectText(text: string): void {
+    for (const row of rowsOf(codePiecesOf(text), CODE_PIECES_IN_A_ROW)) {
+      if (/[(){}=;[\]]/.test(row)) this.codeRows.add(row);
+    }
+    for (const row of rowsOf(wordsOf(text), WORDS_IN_A_ROW)) {
+      this.commentRows.add(row);
+      this.shownRows.add(row);
+    }
+    for (const name of text.match(CODE_NAME) ?? []) this.codeNames.add(name);
+    for (const name of text.match(CAPITAL_WORD) ?? []) this.peopleNames.add(name);
+    for (const word of wordsOf(text)) {
+      this.shownWords.add(word);
+      this.ordinaryWords.add(word);
+    }
+  }
+
+  expectLabel(label: string): void {
+    const plain = plainText(label);
+    this.shownTexts.add(plain);
+    for (const word of wordsOf(plain)) {
+      const labels = this.labelsByWord.get(word);
+      if (labels) labels.add(plain);
+      else this.labelsByWord.set(word, new Set([plain]));
+    }
+  }
+
+  expectOnScreen(part: string): void {
+    this.shownParts.add(part);
+  }
+
+  expectRouteWord(word: string): void {
+    this.routeWords.add(word);
+  }
+
+  async lookThrough(snapshot: Snapshot): Promise<void> {
+    for (const { texts } of snapshot.wording) {
+      for (const text of texts.values()) this.lookAtShown(text, true);
+    }
+    let count = 0;
+    for (const file of snapshot.files.values()) {
+      if (++count % FILES_BETWEEN_PAUSES === 0) await pause();
+      for (const part of file.path.split(/[/.]/)) this.routeWords.look(part);
+      this.lookAtSource(sourcePartsOf(file.path, file.text));
+    }
+  }
+
+  private lookAtSource(parts: SourceParts): void {
+    for (const text of parts.onScreen) this.lookAtShown(text, true);
+    for (const text of parts.likelyOnScreen) this.lookAtShown(text, false);
+    for (const comment of parts.comments) {
+      const words = wordsOf(comment);
+      this.commentRows.lookForRows(words, WORDS_IN_A_ROW);
+      for (const name of comment.match(IDENTIFIER) ?? []) this.codeNames.look(name);
+      for (const name of comment.match(NAME_IN_SENTENCE) ?? []) this.peopleNames.look(name);
+      for (const word of comment.match(/(?<![\p{L}\p{N}])\p{Ll}{3,30}/gu) ?? [])
+        this.ordinaryWords.look(word);
+    }
+    if (!this.codeRows.isEmpty) this.codeRows.lookForRows(codePiecesOf(parts.code), CODE_PIECES_IN_A_ROW);
+    if (!this.routeWords.isEmpty)
+      for (const word of parts.code.match(/[\w~-]+/g) ?? []) this.routeWords.look(word);
+    for (const name of parts.code.match(IDENTIFIER) ?? []) {
+      this.codeNames.look(name);
+      this.ordinaryWords.look(name.toLowerCase());
+      if (name.includes(".")) for (const part of name.split(".")) this.codeNames.look(part);
+    }
+  }
+
+  private lookAtShown(text: string, isCertain: boolean): void {
+    this.shownTexts.look(plainText(text));
+    const words = wordsOf(text);
+    for (const word of words) {
+      this.shownWords.look(word);
+      this.ordinaryWords.look(word);
+    }
+    this.shownRows.lookForRows(words, WORDS_IN_A_ROW);
+    if (/[{%#$<]/.test(text)) this.lookAtFilledIn(text, words);
+    // Addresses are the only parts looked for here, so a text without a sign of one is passed over.
+    if (!isCertain || !/[@.]\w/.test(text)) return;
+    for (const part of this.shownParts) if (text.includes(part)) this.foundParts.add(part);
+  }
+
+  /** `Invite {name}` on screen covers the label "Invite Anna". */
+  private lookAtFilledIn(text: string, words: string[]): void {
+    const fixed = plainText(text)
+      .split(/\$?\{[^{}]*\}\}?|%\d?\$?[sd@]|#\{[^{}]*\}|<[^<>]*>/)
+      .map((part) => part.trim())
+      .filter((part) => part !== "");
+    if (!fixed.some((part) => part.length > 2)) return;
+    for (const word of new Set(words)) {
+      for (const label of this.labelsByWord.get(word) ?? []) {
+        if (fixed.every((part) => label.includes(part))) this.shownTexts.look(label);
+      }
+    }
+  }
+
+  isOnScreen(label: string): boolean {
+    return this.shownTexts.found.has(plainText(label));
+  }
+
+  isPartOfScreen(part: string): boolean {
+    return this.foundParts.has(part);
+  }
+
+  isRouteWord(word: string): boolean {
+    return this.routeWords.found.has(word);
+  }
+
+  /** What a text has in common with the code, in words that quote nothing. */
+  reasonsFor(text: string): string[] {
+    const reasons: string[] = [];
+    if (rowsOf(codePiecesOf(text), CODE_PIECES_IN_A_ROW).some((row) => this.codeRows.found.has(row))) {
+      reasons.push("copied code");
+    }
+    const rows = rowsOf(wordsOf(text), WORDS_IN_A_ROW);
+    if (rows.some((row) => this.commentRows.found.has(row) && !this.shownRows.found.has(row))) {
+      reasons.push("copied comment");
+    }
+    if ((text.match(CODE_NAME) ?? []).some((name) => this.isCodeName(name))) reasons.push("name in the code");
+    if ((text.match(CAPITAL_WORD) ?? []).some((name) => this.isPerson(name))) {
+      reasons.push("name in a comment");
+    }
+    return reasons;
+  }
+
+  /** "GitHub" is a name in the code too, but the screens say it as well. */
+  private isCodeName(name: string): boolean {
+    return this.codeNames.found.has(name) && !wordsOf(name).every((word) => this.shownWords.found.has(word));
+  }
+
+  private isPerson(name: string): boolean {
+    const word = name.toLowerCase();
+    return (
+      this.peopleNames.found.has(name) &&
+      !this.ordinaryWords.found.has(word) &&
+      !this.shownWords.found.has(word)
+    );
+  }
+}

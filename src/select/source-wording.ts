@@ -11,6 +11,7 @@ import {
   type WordingFile,
 } from "./wording-files.ts";
 import { declaredLanguage, parseWording, type Texts } from "./wording-formats.ts";
+import { groupBy } from "./lists.ts";
 
 /** A translation file is mostly text. Code that only loads or lists languages is not. */
 const SMALLEST_SHARE_OF_TEXT = 0.25;
@@ -89,16 +90,6 @@ function holdsSentences(texts: Texts): boolean {
     if (/\S\s+\S|[^\p{ASCII}]/u.test(value)) sentences++;
   }
   return sentences * 3 >= texts.size;
-}
-
-function groupBy<Item>(items: Item[], keyOf: (item: Item) => string): Map<string, Item[]> {
-  const groups = new Map<string, Item[]>();
-  for (const item of items) {
-    const group = groups.get(keyOf(item));
-    if (group) group.push(item);
-    else groups.set(keyOf(item), [item]);
-  }
-  return groups;
 }
 
 /** What the app's own settings say, per app. */

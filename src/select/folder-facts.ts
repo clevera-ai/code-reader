@@ -4,6 +4,7 @@
 import type { LeftOutReason } from "../types.ts";
 import { folderOf, isProjectFile } from "./apps.ts";
 import { languageOf } from "./languages.ts";
+import { addTo } from "./lists.ts";
 
 /** What is known about one folder, with everything below it. */
 export interface FolderFacts {
@@ -105,7 +106,7 @@ function projectsByFolder(manifests: Map<string, string>): Map<string, { name: s
     if (!isProjectFile(path)) continue;
     const folder = folderOf(path);
     const file = { name: path.slice(folder.length), text };
-    projects.set(folder, [...(projects.get(folder) ?? []), file]);
+    addTo(projects, folder, file);
   }
   return projects;
 }

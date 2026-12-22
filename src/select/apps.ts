@@ -6,8 +6,8 @@
 export interface App {
   /** Its folder with a slash at the end; "" for the top of the repository. */
   root: string;
-  /** The name other packages import it by, when the project file gives one. */
-  name: string;
+  /** The names other packages import it by. A folder can be two at once, such as a Go module with a website in it. */
+  names: string[];
 }
 
 /** Project files by name. Their text stays in the run: a model never gets them. */
@@ -37,13 +37,14 @@ export function folderOf(path: string): string {
 
 /** All apps, with their folders in alphabetical order. The whole repository always counts as one. */
 export function appsOf(manifests: Map<string, string>): App[] {
-  const names = new Map<string, string>([["", ""]]);
+  const names = new Map<string, string[]>([["", []]]);
   for (const [path, text] of manifests) {
     if (HELPER_FILE.test(path)) continue;
     const root = XCODE_PROJECT.exec(path)?.[1] ?? (XCODE_PROJECT.test(path) ? "" : folderOf(path));
-    names.set(root, packageName(path, text) || names.get(root) || "");
+    const name = packageName(path, text);
+    names.set(root, [...(names.get(root) ?? []), ...(name === "" ? [] : [name])]);
   }
-  return [...names].map(([root, name]) => ({ root, name })).sort((a, b) => (a.root < b.root ? -1 : 1));
+  return [...names].map(([root, names]) => ({ root, names })).sort((a, b) => (a.root < b.root ? -1 : 1));
 }
 
 function packageName(path: string, text: string): string {
@@ -64,6 +65,17 @@ function nameInJson(text: string): string {
     // A project file with a mistake in it: its app is found all the same, only without a name.
     return "";
   }
+}
+
+/** Package name → its folder. When two have the same name, the outer one is meant; the other is mostly an example. */
+export function rootsByName(apps: App[]): Map<string, string> {
+  const roots = new Map<string, string>();
+  for (const app of apps) {
+    for (const name of app.names) {
+      if (!roots.has(name)) roots.set(name, app.root);
+    }
+  }
+  return roots;
 }
 
 /** Finds the closest app folder above a file. */
