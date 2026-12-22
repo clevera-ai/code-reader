@@ -15,12 +15,13 @@ This reader finds them **inside your own GitHub Actions run** and sends Clevera 
 ## How it works
 
 ```mermaid
-flowchart LR
-  subgraph GH["Your GitHub Actions run"]
-    A["Your code,<br/>read in memory"] --> B["Leave out files,<br/>hide secrets"] --> C["Write and<br/>check facts"] --> D["Safety check"]
+flowchart TB
+  subgraph GH["Inside your GitHub Actions run"]
+    direction LR
+    A["Read your code<br/>in memory"] --> B["Leave out files,<br/>hide secrets"] --> C["Write and check<br/>facts with AI"] --> D["Hold back<br/>unsafe facts"]
   end
-  C <--> E["AI providers"]
-  D -- "Facts only" --> F["Clevera:<br/>you approve"] --> G["Help articles"]
+  GH -- "Facts only, never code" --> F["You approve them in Clevera"]
+  F --> G["Help articles"]
 ```
 
 1. You merge to the branch you chose, and the run starts.
@@ -33,8 +34,8 @@ The first run reads the whole app. Later runs read only what changed.
 
 A fact looks like this (made-up example):
 
-> **Team · Invite a teammate**
-> Owners and admins can invite people by email. An invitation expires after 7 days.
+> **Team · Invite a teammate**<br>
+> Owners and admins can invite people by email. An invitation expires after 7 days.<br>
 > *Steps:* Open Settings → Select Team → Select Invite → Enter the email address → Select Send
 
 ## Set it up
