@@ -13,7 +13,7 @@ import { tarOf } from "../test/make-snapshot.ts";
 import type { Fact, ReadingPlan } from "../src/types.ts";
 
 const FILES_IN_A_FOLDER = 20;
-const EVERYTHING: ReadingPlan = { product: "", shared: [], skip: [] };
+const EVERYTHING: ReadingPlan = { product: "", shared: [], skip: [], rules: { rules: [], hashes: {} } };
 const count = Number(process.argv[2] ?? 100_000);
 
 /** Screens, each with parts it uses, in 50 apps with texts of their own. */

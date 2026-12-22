@@ -7,6 +7,7 @@ import type { Evidence, Fact, KnownFact } from "../types.ts";
 import { MATCHES, type MatchesAnswer } from "./answers.ts";
 import { askAboutContested, type Contested } from "./contested.ts";
 import { isSameText, tidyWhy } from "./fact-text.ts";
+import { joinGroup } from "./join-news.ts";
 import { LikenessIndex, wordsOfFact } from "./likeness.ts";
 import { factLine, fenced, promptFrom } from "./prompt.ts";
 import { plainFact, type Reading, tell, type ToldFact } from "./reading.ts";
@@ -54,21 +55,38 @@ export async function matchNewFacts(reading: Reading): Promise<void> {
   // Marked and merged without a pause between: a checkpoint of the one without the other would lose the match for ever.
   for (const each of compared) each.compared = true;
   const contested = mergeMatches(reading, fresh, matches);
-  const { inDoubt, unanswered, apart } = await askAboutContested(reading, contested);
+  const { inDoubt, unanswered } = await askAboutContested(reading, contested);
   const isOpen = new Set(unanswered.map((each) => each.fresh));
-  for (const each of inDoubt)
+  const settled = contested.filter((each) => !isOpen.has(each.fresh));
+  // What only adds to a known fact doesn't show that the fact itself is still there, and doesn't replace it.
+  const others = settled.filter(({ addsToIt }) => !addsToIt);
+  for (const each of inDoubt.filter((one) => others.includes(one))) {
     giveText(reading, each.fresh, reading.known.get(each.id)!, matches.get(each.fresh.id)!);
-  for (const each of apart) each.fresh.compared = true;
-  for (const { id, fresh: each } of contested) {
-    if (isOpen.has(each) || each.compared) continue;
+  }
+  for (const { id, fresh: each } of others) {
     addPlace(reading, id, each);
     reading.told.delete(each.id);
   }
+  await dropWhatWasTakenIn(
+    reading,
+    settled.filter(({ addsToIt }) => addsToIt),
+  );
 
   async function decide(group: Question[]): Promise<void> {
     for (const [id, match] of await askWhichMatch(reading, group)) matches.set(id, match);
     compared.push(...group.map(({ fresh }) => fresh));
   }
+}
+
+/** News that a known fact lacked is dropped when the corrected fact tells it now, else it stays a fact of its own. */
+async function dropWhatWasTakenIn(reading: Reading, additions: Contested[]): Promise<void> {
+  const news = additions.map(({ fresh }) => fresh);
+  for (const each of news) each.compared = true;
+  const corrected = additions
+    .map(({ id }) => reading.told.get(id))
+    .filter((told) => told !== undefined && told.change === "meaning") as ToldFact[];
+  if (corrected.length === 0) return;
+  await askSafely(reading, () => joinGroup(reading, news, [...new Set(corrected)]));
 }
 
 function candidatesFor(reading: Reading, fresh: ToldFact[]): Question[] {
@@ -156,8 +174,8 @@ function mergeMatches(reading: Reading, fresh: ToldFact[], matches: Map<string, 
     const target = mergedInto.get(match.id) ?? match.id;
     const known = reading.known.get(target);
     const gone = reading.gone.get(target);
-    // Two new facts that each say something of their own both stay.
-    if (match.verdict === "adds" && !known && !gone) continue;
+    // Both can be true, so both stay. Only in an update the news may be what a known fact lacks now.
+    if (match.verdict === "adds" && !(known && reading.hasOldCode)) continue;
     if (known && isContested(reading, known, match)) {
       each.compared = false;
       contested.push({ id: target, fresh: each, addsToIt: match.verdict === "adds" });
@@ -172,13 +190,9 @@ function mergeMatches(reading: Reading, fresh: ToldFact[], matches: Map<string, 
   return contested;
 }
 
-/**
- * Nobody has found the known fact in the code in this reading. Or the new one says more: in an update that is news, which
- * must not get lost; in a full reading it was so all along, and the known fact stays as a person approved it.
- */
+/** The new one says more, or nobody has found the known fact in the code in this reading. */
 function isContested(reading: Reading, known: KnownFact, match: Match): boolean {
-  if (match.verdict === "adds") return reading.hasOldCode;
-  return match.verdict === "meaning" && !reading.told.has(known.id);
+  return match.verdict === "adds" || (match.verdict === "meaning" && !reading.told.has(known.id));
 }
 
 /** The other fact stays, and remembers that this code shows it too. */

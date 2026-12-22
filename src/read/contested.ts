@@ -4,7 +4,7 @@
  * looks at it with the code of both in view, and what it says counts.
  */
 import { askAgain } from "./look-again.ts";
-import { currentText, type Reading, type ToldFact } from "./reading.ts";
+import { type Reading, type ToldFact } from "./reading.ts";
 import { forEachTogether } from "./together.ts";
 
 export interface Contested {
@@ -19,21 +19,16 @@ export interface Outcome {
   /** The known fact isn't where it was. */
   inDoubt: Contested[];
   unanswered: Contested[];
-  /** The known fact is right without the news, so the news has to be told on its own. */
-  apart: Contested[];
 }
 
 export async function askAboutContested(reading: Reading, contested: Contested[]): Promise<Outcome> {
   const byFact = new Map<string, Contested[]>();
   for (const each of contested) byFact.set(each.id, [...(byFact.get(each.id) ?? []), each]);
-  const outcome: Outcome = { inDoubt: [], unanswered: [], apart: [] };
+  const outcome: Outcome = { inDoubt: [], unanswered: [] };
   await forEachTogether([...byFact], async ([id, group]) => {
-    const before = JSON.stringify(currentText(reading, id));
     const isAnswered = await askAbout(reading, id, group);
     if (reading.doubts.has(id)) outcome.inDoubt.push(...group);
     else if (!isAnswered || !reading.told.has(id)) outcome.unanswered.push(...group);
-    else if (JSON.stringify(currentText(reading, id)) === before)
-      outcome.apart.push(...group.filter(({ addsToIt }) => addsToIt));
   });
   return outcome;
 }

@@ -2,7 +2,7 @@
  * Stands in for both AI providers. It sees only what the reader sends, so it can only be right when the reader sent the
  * right files and facts. It also does what real ones do: words things differently every time, is slow, fails, answers
  * nonsense, and turns calls away when there are too many. And it has their habits: it calls a fact changed only because it
- * would word it differently, and offers facts about code that nobody touched when it is asked what a change brought.
+ * would word it differently or because a line near it changed, says that a new fact adds to one it has nothing to do with, and offers facts about code that nobody touched when it is asked what a change brought.
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
 import {
@@ -15,11 +15,14 @@ import {
   filesIn,
   factsIn,
   matchesIn,
+  notWorthIt,
+  repeatsIn,
   renames,
   touchedBy,
   renamedBy,
 } from "./questions.ts";
-import { anchorOf, sentenceOf, sentencesIn, statementFor } from "./truth.ts";
+import { pause, send, sendStream } from "./http-answers.ts";
+import { anchorOf, factAbout, sentenceOf, sentencesIn, statementFor } from "./truth.ts";
 
 /** How often it gives in to a habit. */
 const HABIT = 0.2;
@@ -136,8 +139,20 @@ export class FakeModels {
         return this.#added(texts, ask);
       case "added_review":
         return { drop: [], fix: [] };
+      case "rules":
+        return {
+          rules: filesIn([ask]).map((file) => ({
+            what: "Change this",
+            who: "Admins",
+            files: [pathOf(file)],
+          })),
+        };
+      case "repeats":
+        return repeatsIn(ask, () => this.#random() < HABIT);
+      case "questions":
+        return { drop: [], fix: this.#reworded(ask) };
       case "weigh":
-        return { keep_old: [] };
+        return { keep_old: notWorthIt(ask) };
       case "join":
         return { covered: [], join: [] };
       case "match":
@@ -179,11 +194,26 @@ export class FakeModels {
       if (this.#random() < HABIT && change !== "" && !change.includes(sentence)) {
         return verdict("meaning", "Before says less; after says more.", untouched, [changed]);
       }
+      // A line that did change, but not what this fact says.
+      if (this.#random() < HABIT && change !== "") {
+        return verdict("meaning", "Before says less; after says more.", changedLineWith(change, [" "]), [
+          changed,
+        ]);
+      }
       if (this.#random() < HABIT) return verdict("wording", "Said more clearly.", "", [changed]);
       return verdict("same", "", "", []);
     });
     const wantsNew = ask.includes('Then write under "facts"');
     return { known, facts: wantsNew ? this.#newFacts(texts, knownIn(ask)) : [] };
+  }
+
+  /** The same said in other words. */
+  #reworded(ask: string): unknown[] {
+    return factsIn(ask).map(({ ref, fact }) => {
+      const sentence = sentenceOf(fact.statement);
+      const statement = sentence === undefined ? fact.statement : statementFor(sentence, this.#random);
+      return { ref, fact: { ...fact, statement, files: [] } };
+    });
   }
 
   /** What the added lines say, and, as a habit, something about code that was there all along. */
@@ -245,47 +275,6 @@ export class FakeModels {
     ];
     return kinds[Math.floor(this.#random() * kinds.length)]();
   }
-}
-
-function factAbout(statement: string, path: string) {
-  return {
-    kind: "message",
-    area: "App",
-    screen: "",
-    route: "",
-    statement,
-    steps: [],
-    labels: [],
-    values: [],
-    roles: [],
-    plans: [],
-    available: true,
-    gate: "none",
-    files: [path],
-  };
-}
-
-const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
-
-function send(response: ServerResponse, status: number, body: unknown): void {
-  response.writeHead(status, { "content-type": "application/json" });
-  response.end(JSON.stringify(body));
-}
-
-function sendStream(response: ServerResponse, text: string): void {
-  const usage = { input_tokens: 1000, output_tokens: 200 };
-  const message = { id: "m", type: "message", role: "assistant", model: "fake", content: [], usage };
-  const events = [
-    { type: "message_start", message: { ...message, stop_reason: null, stop_sequence: null } },
-    { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
-    { type: "content_block_delta", index: 0, delta: { type: "text_delta", text } },
-    { type: "content_block_stop", index: 0 },
-    { type: "message_delta", delta: { stop_reason: "end_turn", stop_sequence: null }, usage },
-    { type: "message_stop" },
-  ];
-  response.writeHead(200, { "content-type": "text/event-stream" });
-  for (const event of events) response.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
-  response.end();
 }
 
 export type Handler = (

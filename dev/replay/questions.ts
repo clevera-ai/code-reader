@@ -57,6 +57,7 @@ export function factsIn(text: string): Shown[] {
 export function matchesIn(ask: string, isTooStrict: () => boolean): unknown[] {
   const matches: unknown[] = [];
   let fresh = { ref: "", sentence: "" };
+  const wrong = new Map<string, unknown>();
   for (const line of blocksIn(ask, "facts").join("\n").split("\n")) {
     const [, isNew, ref, json] = /^(New )?(n[\d.]+): (\{.*\})$/.exec(line) ?? [];
     if (!ref) continue;
@@ -65,10 +66,39 @@ export function matchesIn(ask: string, isTooStrict: () => boolean): unknown[] {
     else if (fresh.ref !== "" && anchorOf(sentence) === anchorOf(fresh.sentence)) {
       const verdict = sentence === fresh.sentence && !isTooStrict() ? "same" : "meaning";
       matches.push({ ref: fresh.ref, same_as: ref, verdict, why: "The text is another one now." });
+      wrong.delete(fresh.ref);
       fresh = { ref: "", sentence: "" };
+    } else if (fresh.ref !== "" && !wrong.has(fresh.ref) && isTooStrict()) {
+      wrong.set(fresh.ref, { ref: fresh.ref, same_as: ref, verdict: "adds", why: "" });
     }
   }
-  return matches;
+  return [...matches, ...wrong.values()];
+}
+
+/** Facts with the same sentence are repeats. As a habit, two that have nothing to do with each other are a contradiction. */
+export function repeatsIn(
+  ask: string,
+  isTooStrict: () => boolean,
+): { join: unknown[]; conflicts: unknown[] } {
+  const facts = factsIn(ask);
+  const same = [...Map.groupBy(facts, ({ fact }) => sentenceOf(fact.statement)).values()];
+  const join = same
+    .filter((group) => group.length > 1)
+    .map((group) => ({ refs: group.map(({ ref }) => ref), fact: { ...group[0].fact, files: [] } }));
+  const single = same.filter((group) => group.length === 1).map(([{ ref }]) => ref);
+  const isConflict = single.length > 1 && isTooStrict();
+  return { join, conflicts: isConflict ? [{ refs: single.slice(0, 2), question: "Which is right?" }] : [] };
+}
+
+/** Changed facts whose sentence is still the same one. */
+export function notWorthIt(ask: string): string[] {
+  const lines = blocksIn(ask, "facts").flatMap((block) => block.split("\n"));
+  return lines.flatMap((line) => {
+    const [, ref, json] = /^(c\d+): (\{.*\})$/.exec(line) ?? [];
+    if (!ref) return [];
+    const change = JSON.parse(json);
+    return sentenceOf(change.old.statement) === sentenceOf(change.new.statement) ? [ref] : [];
+  });
 }
 
 /** A menu item in quotes that a change gives another name: `-  "Clients menu"`, `+  "Customers menu"`. */

@@ -10,7 +10,7 @@ import { makeUnits } from "../src/select/units.ts";
 import type { ReadingPlan, Snapshot, Unit } from "../src/types.ts";
 import { localArchive } from "./local-archive.ts";
 
-const EVERYTHING: ReadingPlan = { product: "", shared: [], skip: [] };
+const EVERYTHING: ReadingPlan = { product: "", shared: [], skip: [], rules: { rules: [], hashes: {} } };
 
 for (const folder of process.argv.slice(2)) {
   const start = performance.now();

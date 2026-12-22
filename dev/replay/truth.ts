@@ -52,3 +52,21 @@ export function statementFor(sentence: string, random: () => number): string {
 export function sentenceOf(statement: string): string | undefined {
   return /"([^"]+)"/.exec(statement)?.[1];
 }
+
+export function factAbout(statement: string, path: string) {
+  return {
+    kind: "message",
+    area: "App",
+    screen: "",
+    route: "",
+    statement,
+    steps: [],
+    labels: [],
+    values: [],
+    roles: [],
+    plans: [],
+    available: true,
+    gate: "none",
+    files: [path],
+  };
+}

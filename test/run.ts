@@ -7,6 +7,7 @@ import { checkSeal } from "./seal.ts";
 import { checkSecrets } from "./secrets.ts";
 import { checkSelection } from "./selection.ts";
 import { checkUnits } from "./units.ts";
+import { checkUpdates } from "./updates.ts";
 import { checkWording } from "./wording.ts";
 
 checkConnections();
@@ -14,6 +15,7 @@ await checkArchive();
 await checkSelection();
 await checkWording();
 await checkUnits();
+await checkUpdates();
 checkSecrets();
 await checkSafety();
 checkSeal();

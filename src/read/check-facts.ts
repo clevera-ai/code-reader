@@ -7,6 +7,7 @@
 import { ModelError } from "../outbound/model-error.ts";
 import type { Fact } from "../types.ts";
 import { CHECK, type CheckAnswer } from "./answers.ts";
+import { askAboutNew, type Doubtful } from "./ask-about-new.ts";
 import { newFactId, tidyFact } from "./fact-text.ts";
 import { askAgain } from "./look-again.ts";
 import { factLine, fenced, promptFrom, shortNames } from "./prompt.ts";
@@ -18,6 +19,8 @@ const FACTS_AT_ONCE = 150;
 const SMALL_AREA = 25;
 /** Of the same area, so that a contradiction with what is known shows. */
 const MOST_OTHERS = 80;
+const ABOUT_A_TASK =
+  "This was put together from other facts. Can it be done like this from start to finish, is each control named as it is on screen, and is no step missing?";
 
 interface Part {
   area: string;
@@ -97,22 +100,43 @@ async function checkPart(reading: Reading, part: Part): Promise<void> {
     throw error;
   }
   dropNew(reading, answer, names.idOf);
-  for (const { fact, from } of answer.tasks) addTask(reading, fact, from.map(names.idOf));
-  const questions = new Map<string, { id: string; question: string }[]>();
-  for (const { ref, question } of answer.ask) {
-    const id = names.idOf(ref);
-    const unit = id === undefined ? undefined : reading.told.get(id)?.unit;
-    if (id !== undefined && unit) questions.set(unit, [...(questions.get(unit) ?? []), { id, question }]);
-  }
-  const unanswered = new Set<string>();
-  for (const [unit, asked] of questions) {
-    const ids = [...new Set(asked.map(({ id }) => id))];
-    if (!(await askAgain(reading, unit, ids, { questions: asked }))) for (const id of ids) unanswered.add(id);
-  }
+  const tasks = answer.tasks.flatMap(({ fact, from }) => addTask(reading, fact, from.map(names.idOf)) ?? []);
+  const unanswered = await passOn(reading, answer, names.idOf);
+  // Whoever wrote the tasks saw no code.
+  await forEachTogether(tasks, async (told) => {
+    await askAboutNew(reading, told.unit, [{ told, question: ABOUT_A_TASK }]);
+  });
   for (const id of part.ids) {
     const told = reading.told.get(id);
     if (told && !unanswered.has(id)) told.checked = true;
   }
+}
+
+/** Takes the questions to the reader. Gives back the facts for which there was no answer. */
+async function passOn(
+  reading: Reading,
+  answer: CheckAnswer,
+  idOf: (ref: string) => string | undefined,
+): Promise<Set<string>> {
+  const asked = answer.ask.flatMap(({ ref, question }) => {
+    const told = reading.told.get(idOf(ref) ?? "");
+    return told ? [{ told, question }] : [];
+  });
+  const unanswered = new Set<string>();
+  await forEachTogether([...Map.groupBy(asked, ({ told }) => told.unit)], async ([unit, ofUnit]) => {
+    const isNew = ({ told }: Doubtful) => told.change === "new";
+    const fresh = ofUnit.filter(isNew);
+    const known = ofUnit.filter((each) => !isNew(each));
+    if (fresh.length > 0 && !(await askAboutNew(reading, unit, fresh))) {
+      for (const { told } of fresh) unanswered.add(told.id);
+    }
+    const ids = [...new Set(known.map(({ told }) => told.id))];
+    const questions = known.map(({ told, question }) => ({ id: told.id, question }));
+    if (!(await askAgain(reading, unit, ids, { questions, whole: true }))) {
+      for (const id of ids) unanswered.add(id);
+    }
+  });
+  return unanswered;
 }
 
 /** Known facts are never dropped on the word of someone who doesn't see the code. */
@@ -124,18 +148,20 @@ function dropNew(reading: Reading, answer: CheckAnswer, idOf: (ref: string) => s
 }
 
 /** A task across screens rests on everything the facts it was made from rest on. */
-function addTask(reading: Reading, written: Fact, from: (string | undefined)[]): void {
+function addTask(reading: Reading, written: Fact, from: (string | undefined)[]): ToldFact | null {
   const sources = from
     .map((id) => (id === undefined ? undefined : reading.told.get(id)))
     .filter((told) => !!told);
   const fact = tidyFact({ ...written, kind: "task" });
-  if (!fact || sources.length === 0) return;
+  if (!fact || sources.length === 0) return null;
   // In an update, a task made of known facts was there all along.
-  if (reading.hasOldCode && !sources.some(({ change }) => change === "new")) return;
+  if (reading.hasOldCode && !sources.some(({ change }) => change === "new")) return null;
   const [{ unit }] = sources;
   const files = [...new Set(sources.flatMap((told) => told.files))].slice(0, 12);
   const also = [...new Set(sources.map((told) => told.unit))].filter((other) => other !== unit);
-  tell(reading, { id: newFactId(), fact, change: "new", why: "", unit, files, also, checked: true });
+  const id = newFactId();
+  tell(reading, { id, fact, change: "new", why: "", unit, files, also, checked: true });
+  return reading.told.get(id) ?? null;
 }
 
 function othersText(reading: Reading, part: Part): string {

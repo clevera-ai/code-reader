@@ -4,13 +4,7 @@
  * already so before the change.
  */
 import { changedText, isChangedLine } from "../update/diffs.ts";
-import {
-  ADDED,
-  ADDED_REVIEW,
-  type AddedAnswer,
-  type AddedReviewAnswer,
-  type WrittenFact,
-} from "./answers.ts";
+import { ADDED, CORRECTIONS, type AddedAnswer, type CorrectionsAnswer, type WrittenFact } from "./answers.ts";
 import { LikenessIndex, wordsOf, wordsOfFact } from "./likeness.ts";
 import type { Part } from "./parts.ts";
 import { fenced, promptFrom, sharedFiles, unitFiles } from "./prompt.ts";
@@ -60,7 +54,7 @@ async function reviewed(
   known: string[],
 ): Promise<WrittenFact[]> {
   const lines = facts.map((fact, index) => `f${index + 1}: ${JSON.stringify(fact)}`);
-  const answer = await reading.reader.ask<AddedReviewAnswer>({
+  const answer = await reading.reader.ask<CorrectionsAnswer>({
     name: "added_review",
     rules: promptFrom("reader"),
     shared: sharedFiles(reading),
@@ -70,7 +64,7 @@ async function reviewed(
       facts: fenced("facts", lines.join("\n")),
       known: fenced("facts", known.join("\n")),
     }),
-    answer: ADDED_REVIEW,
+    answer: CORRECTIONS,
     effort: "high",
   });
   return corrected(facts, answer);

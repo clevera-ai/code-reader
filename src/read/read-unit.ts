@@ -136,7 +136,6 @@ export function recordNew(
   reading: Reading,
   unit: Pick<NotedUnit, "id" | "files">,
   written: WrittenFact[],
-  isChecked = false,
 ): void {
   for (const each of written) {
     const fact = tidyFact(each);
@@ -149,7 +148,6 @@ export function recordNew(
       why: "",
       unit: unit.id,
       files,
-      checked: isChecked,
     });
   }
 }

@@ -12,7 +12,7 @@ import { piecesOf } from "../update/effects.ts";
 import { hasSameContent, noteUnits, OldCode } from "../update/what-changed.ts";
 import { likelyPlaces } from "./likely-places.ts";
 import { MOST_TOKENS_AT_ONCE } from "./parts.ts";
-import { planReading } from "./plan.ts";
+import { NO_RULES, planReading } from "./plan.ts";
 import { type Reading, SHARED_UNIT } from "./reading.ts";
 
 export interface Start extends Pick<Reading, "snapshot" | "limits" | "reader" | "checker" | "onProgress"> {
@@ -84,6 +84,7 @@ function asNotes(latest: SavedReading | Notes, notes: Notes | null): Notes {
     plannedFiles,
     units,
     shared: plan.shared,
+    rules: plan.rules,
     skipped: plan.skip,
     evidence: notes?.evidence ?? {},
     unsettled: [],
@@ -102,7 +103,12 @@ async function planFor(
   if (!latest) return { plan: await planReading(checker, snapshot), plannedFiles: files };
   const before: ReadingPlan =
     "version" in latest
-      ? { product: latest.product, shared: latest.shared, skip: latest.skipped }
+      ? {
+          product: latest.product,
+          shared: latest.shared,
+          skip: latest.skipped,
+          rules: latest.rules ?? NO_RULES,
+        }
       : latest.plan;
   // The shared files stay the same over the years, or every unit would have to be read again.
   const shared = before.shared
@@ -118,7 +124,7 @@ async function planFor(
   const skip = again.skip.filter(
     ({ path }) => !wasRead.some((file) => file === path || file.startsWith(`${path}/`)),
   );
-  return { plan: { product: again.product, shared, skip }, plannedFiles: files };
+  return { plan: { ...plan, product: again.product, skip }, plannedFiles: files };
 }
 
 function unitsOf(snapshot: Snapshot, plan: ReadingPlan, before: Notes | null): NotedUnit[] {

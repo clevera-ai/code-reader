@@ -6,12 +6,11 @@
  * most like it; only when none has it, and no unit is left to read, it is absent.
  */
 import type { Evidence } from "../types.ts";
-import type { WrittenFact } from "./answers.ts";
 import { compareWithCode, type Judged } from "./compare.ts";
 import { likelyPlaces } from "./likely-places.ts";
-import { inPartsThatFit, partsOf, viewOf } from "./parts.ts";
+import { inPartsThatFit, partsOf, viewOf, withFiles } from "./parts.ts";
 import { placesItWentTo } from "./moved-text.ts";
-import { recordNew, recordVerdicts } from "./read-unit.ts";
+import { recordVerdicts } from "./read-unit.ts";
 import { askSafely } from "./read-units.ts";
 import { type Reading, waitingUnits } from "./reading.ts";
 import { forEachTogether, groupsOf } from "./together.ts";
@@ -27,17 +26,19 @@ interface AskAgain {
   questions?: { id: string; question: string }[];
   /** Files to show beside those the facts rest on. */
   files?: string[];
+  /** The whole unit has to be in view. It always is for a fact that wasn't found in those files. */
+  whole?: boolean;
 }
 
 /**
  * Asks the reader about known facts in one unit. The first time it sees the files they rest on; when it didn't find a fact
- * there, or has questions and no files to look at, the whole unit. False: there was no answer.
+ * there, the whole unit. False: there was no answer.
  */
 export async function askAgain(
   reading: Reading,
   unitId: string,
   ids: string[],
-  { questions = [], files = [] }: AskAgain = {},
+  { questions = [], files = [], whole = false }: AskAgain = {},
 ): Promise<boolean> {
   const unit = reading.units.get(unitId);
   if (!unit || ids.length === 0) return true;
@@ -47,27 +48,19 @@ export async function askAgain(
   }
   const changes = [...new Set(ids.flatMap((id) => reading.shownChanges.get(id) ?? []))];
   return askSafely(reading, async () => {
-    // An answer to the checker may be a new fact, but not in an update, where it would be about code nobody touched.
-    const wantNew = questions.length > 0 && !reading.hasOldCode;
-    const isWhole =
-      (questions.length > 0 && files.length === 0) ||
-      ids.some((id) => reading.doubts.has(id) || !reading.homes.has(id));
+    const isWhole = whole || ids.some((id) => reading.doubts.has(id) || !reading.homes.has(id));
     const paths = [...files, ...ids.flatMap((id) => reading.homes.get(id)?.files ?? [])];
-    const view = isWhole ? unit : viewOf(reading, unit, paths);
+    const view = isWhole ? withFiles(reading, unit, files) : viewOf(reading, unit, paths);
     await inPartsThatFit(reading, async () => {
       const judged = new Map<string, Judged>();
-      const fresh: WrittenFact[] = [];
       for (const part of partsOf(reading, view)) {
         const open = ids.filter((id) => (judged.get(id)?.verdict ?? "absent") === "absent");
         if (open.length === 0) break;
-        const look = { unit: part, ids: open, wantNew, changes, questions };
-        const { verdicts, written } = await compareWithCode(reading, look);
+        const look = { unit: part, ids: open, wantNew: false, changes, questions };
+        const { verdicts } = await compareWithCode(reading, look);
         for (const [id, verdict] of verdicts) judged.set(id, verdict);
-        fresh.push(...written);
       }
       recordVerdicts(reading, unit, judged);
-      // These answer the checker, so it doesn't check them again.
-      recordNew(reading, unit, fresh, true);
     });
   });
 }

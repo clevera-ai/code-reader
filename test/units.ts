@@ -8,6 +8,7 @@ const PLAN: ReadingPlan = {
   product: "",
   shared: ["src/lib/api.ts"],
   skip: [{ path: "src/admin", reason: "for staff" }],
+  rules: { rules: [], hashes: {} },
 };
 /** About 9,000 tokens, so that screens do not all fit into one unit. */
 const filler = (word: string) =>

@@ -6,6 +6,7 @@
  */
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { usesElsewhere } from "../select/openers.ts";
 import { wordingFor } from "../select/wording.ts";
 import type { Fact } from "../types.ts";
 import { type Reading, SHARED_UNIT } from "./reading.ts";
@@ -44,15 +45,30 @@ function filesBlock(reading: Reading, paths: string[]): string {
 export function sharedFiles(reading: Reading): string {
   const { product, shared } = reading.plan;
   const about = product === "" ? "" : `The app, in the words of a planner:\n${fenced("about", product)}\n\n`;
-  if (shared.length === 0) return about;
-  return `${about}Files that belong to the whole app:\n\n${filesBlock(reading, shared)}`;
+  const parts = [about, rulesText(reading)];
+  if (shared.length > 0) parts.push(`Files that belong to the whole app:\n\n${filesBlock(reading, shared)}`);
+  return parts.join("");
+}
+
+function rulesText(reading: Reading): string {
+  const { rules } = reading.plan.rules;
+  if (rules.length === 0) return "";
+  const lines = rules.map(({ what, who }) => `- ${what}: ${who}`);
+  return `${promptFrom("rules-known", { rules: fenced("rules", lines.join("\n")) })}\n\n`;
 }
 
 export function unitFiles(reading: Reading, unit: { id: string; files: string[] }): string {
   if (unit.id === SHARED_UNIT) {
     return "Read the files that belong to the whole app, above: navigation, search, shortcuts, notices and rules that apply everywhere.";
   }
-  return `Read these files:\n\n${filesBlock(reading, unit.files)}`;
+  return `Read these files:\n\n${filesBlock(reading, unit.files)}${usesText(reading, unit.files)}`;
+}
+
+function usesText(reading: Reading, files: string[]): string {
+  const uses = usesElsewhere(files, reading.snapshot);
+  if (uses.length === 0) return "";
+  const blocks = uses.map(({ path, lines }) => fenced("use", `path: ${path}\n${lines}`));
+  return `\n\nSome lines from elsewhere that use them, to show how a customer gets there. Write no facts about these:\n\n${blocks.join("\n\n")}`;
 }
 
 /** One fact as a line for a model, under a short name instead of its id. */

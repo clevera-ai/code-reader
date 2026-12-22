@@ -12,7 +12,7 @@ import { makeUnits } from "../src/select/units.ts";
 import type { Notes, ReadingPlan, Snapshot, Unit } from "../src/types.ts";
 import { localArchive } from "./local-archive.ts";
 
-const EVERYTHING: ReadingPlan = { product: "", shared: [], skip: [] };
+const EVERYTHING: ReadingPlan = { product: "", shared: [], skip: [], rules: { rules: [], hashes: {} } };
 const [folder = ".", stepsWanted = "10"] = process.argv.slice(2);
 
 const git = (...options: string[]) =>

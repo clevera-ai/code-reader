@@ -47,10 +47,12 @@ What is left is a list of units that wait to be read, the most useful first.
 
 ### 5. The units are read
 
-[`src/read/read-code.ts`](../src/read/read-code.ts) lists the steps from here. [`read-units.ts`](../src/read/read-units.ts) goes through the queue and [`read-unit.ts`](../src/read/read-unit.ts) reads one unit:
+[`src/read/read-code.ts`](../src/read/read-code.ts) lists the steps from here. First of all it works out who may do what ([`access-rules.ts`](../src/read/access-rules.ts)). The files of a screen rarely say so completely, because the server decides it. [`select/access-code.ts`](../src/select/access-code.ts) therefore brings the policies, roles and plans together with the lines that ask for them, and one question turns them into a list of rules in plain words. The list goes along with every unit. It is kept in the notes, and later only code that changed is asked about again.
+
+[`read-units.ts`](../src/read/read-units.ts) goes through the queue and [`read-unit.ts`](../src/read/read-unit.ts) reads one unit:
 
 - **Known facts first.** The model gets the unit's files and the facts already known about them. For each one it answers: the same, only worded differently, changed in meaning, or no longer there ([`compare.ts`](../src/read/compare.ts)). That is how a fact keeps its identity and your approval.
-- **Then new facts**, which are held against the code a second time ([`review-new.ts`](../src/read/review-new.ts)).
+- **Then new facts**, which are held against the code a second time ([`review-new.ts`](../src/read/review-new.ts)). A window or form that another screen opens comes with the lines that open it ([`select/openers.ts`](../src/select/openers.ts)), so that the steps can name the right button.
 
 When a unit was read before and GitHub still has the old code, only the change is read ([`read-changes.ts`](../src/read/read-changes.ts)):
 
@@ -72,12 +74,13 @@ The questions are Markdown files in [`src/read/prompts/`](../src/read/prompts). 
 | A menu item got a new name. Which facts from other files mention it? | [`update/effects.ts`](../src/update/effects.ts) |
 | Is this new fact one we know in other words? Then the known one stays as it is. | [`read/match-new.ts`](../src/read/match-new.ts) |
 | A new fact and a known one can't both be right. Which one does the code show? | [`read/contested.ts`](../src/read/contested.ts) |
+| Ten screens offer the same action, or two readers disagree. What is the one right fact? | [`read/join-repeats.ts`](../src/read/join-repeats.ts) |
 | A fact's code isn't where it was. Is it gone, or did it move? | [`read/look-again.ts`](../src/read/look-again.ts) |
 | Do the facts contradict each other? | [`read/check-facts.ts`](../src/read/check-facts.ts) |
 
 A fact is called absent only when all code was read and one of two things is true: the places that showed it or are most like it were asked and none of them has it, its own place twice; or its files were deleted and no other place is like it. Anything less leaves it as it was.
 
-The last question goes to the second model in [`src/outbound/anthropic.ts`](../src/outbound/anthropic.ts). It gets facts that pass the safety check, never code. What it wants to know about the code, it asks the first model.
+The last question goes to the second model in [`src/outbound/anthropic.ts`](../src/outbound/anthropic.ts). It gets facts that pass the safety check, never code. What it wants to know about the code, it asks the first model ([`ask-about-new.ts`](../src/read/ask-about-new.ts)).
 
 ### 7. Only safe facts leave
 

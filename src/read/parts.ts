@@ -51,3 +51,13 @@ export function viewOf(reading: Reading, unit: Part, paths: string[]): Part {
   const files = [...new Set([...wanted, ...own])];
   return { id: unit.id, files: files.length > 0 ? files : unit.files };
 }
+
+/** The whole unit, and files from elsewhere that a question needs beside it. */
+export function withFiles(reading: Reading, unit: Part, paths: string[]): Part {
+  const others = paths.filter(
+    (path) => reading.snapshot.files.has(path) && !reading.plan.shared.includes(path),
+  );
+  if (unit.id === SHARED_UNIT || others.length === 0) return unit;
+  // First, so that they are in view with the first part of a large unit.
+  return { id: unit.id, files: [...new Set([...others, ...unit.files])] };
+}

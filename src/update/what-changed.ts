@@ -2,7 +2,7 @@
  * Finds what an update has to read. The notes hold a hash of every file as it was, so this works without the old commit.
  * When the old code could be had too, changes that are only formatting are left out, and the rest is known line by line.
  */
-import { createHash } from "node:crypto";
+import { shortHash } from "../select/hash.ts";
 import { wordingFor } from "../select/wording.ts";
 import type { NotedUnit, Snapshot, SourceFile, Unit, Wording } from "../types.ts";
 import { diffOf, isOnlyFormatting } from "./diffs.ts";
@@ -18,10 +18,6 @@ export function noteUnits(units: Unit[], snapshot: Snapshot): NotedUnit[] {
     wording: shortHash(wordingFor(unit, snapshot)),
     state: "waiting",
   }));
-}
-
-function shortHash(text: string): string {
-  return text === "" ? "" : createHash("sha256").update(text).digest("hex").slice(0, 16);
 }
 
 /** The same contents, whatever the files are called now. */

@@ -12,8 +12,8 @@ The bar is high. Most changes bring nothing, and then "facts" is empty. Nothing 
 
 - it was so before the change, even if no known fact says it. The files show much that was there all along; that is not what you are asked for;
 - a known fact says it, or is the one to correct. Those are looked at separately;
-- the code was only moved, renamed, restructured, made faster, tested, or the look changed;
+- the code was only moved, renamed, restructured, made faster, tested, or the look changed: a tooltip is gone or new, labels are grouped or listed in another way, a button became an icon with the same name;
 - a mistake was repaired that customers could only have met as a fault: a crash, an error, a broken layout, a slow page;
 - only someone who installs or develops the app would notice.
 
-Say it as a customer meets it: what they now see, where, not where the app takes it from. Put what belongs together in one fact. A large new feature may need several, a small change never more than one.
+Say it as a customer meets it: what they now see, where, not where the app takes it from. Put what belongs together in one fact: a new rule that holds in many places is one fact that names them. A large new feature may need several, a small change never more than one.

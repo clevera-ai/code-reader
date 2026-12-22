@@ -10,9 +10,12 @@ import { forEachTogether, groupsOf } from "./together.ts";
 
 const CHANGES_AT_ONCE = 40;
 
-export async function weighChanges(reading: Reading): Promise<void> {
-  const isCorrected = ({ id, change }: ToldFact) => change === "meaning" && reading.known.has(id);
+/** `weighed`: ids that were weighed before and need no second look; the new ones are added. */
+export async function weighChanges(reading: Reading, weighed: Set<string>): Promise<void> {
+  const isCorrected = ({ id, change }: ToldFact) =>
+    change === "meaning" && reading.known.has(id) && !weighed.has(id);
   const changed = [...reading.told.values()].filter(isCorrected);
+  for (const { id } of changed) weighed.add(id);
   await forEachTogether(
     groupsOf(changed, () => 1, CHANGES_AT_ONCE),
     async (group) => {
@@ -30,7 +33,7 @@ async function weigh(reading: Reading, group: ToldFact[]): Promise<void> {
   const answer = await reading.reader.ask<WeighedAnswer>({
     name: "weigh",
     rules: promptFrom("reader"),
-    ask: promptFrom("weigh", { changes: fenced("facts", lines.join("\n")) }),
+    ask: promptFrom("weigh", { changes: fenced("facts", lines.join("\n")), news: newsText(reading) }),
     answer: WEIGHED,
     effort: "medium",
   });
@@ -42,4 +45,13 @@ async function weigh(reading: Reading, group: ToldFact[]): Promise<void> {
     told.why = "";
     told.checked = !reading.unchecked.has(told.id);
   }
+}
+
+/** A new rule that one of the news tells needn't be told by every fact it touches. */
+function newsText(reading: Reading): string {
+  const news = [...reading.told.values()]
+    .filter(({ change }) => change === "new")
+    .map(({ fact }) => fact.statement);
+  if (news.length === 0) return "";
+  return `The person also gets these news of the same change:\n\n${fenced("facts", news.join("\n"))}\n\n`;
 }

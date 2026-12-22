@@ -33,7 +33,7 @@ function correctedNear(group: ToldFact[], corrected: ToldFact[]): ToldFact[] {
   return [...corrected.filter(isNear), ...corrected.filter((told) => !isNear(told))].slice(0, FACTS_AT_ONCE);
 }
 
-async function joinGroup(reading: Reading, group: ToldFact[], corrected: ToldFact[]): Promise<void> {
+export async function joinGroup(reading: Reading, group: ToldFact[], corrected: ToldFact[]): Promise<void> {
   const named = new Map<string, ToldFact>([
     ...group.map((told, index) => [`f${index + 1}`, told] as const),
     ...corrected.map((told, index) => [`k${index + 1}`, told] as const),
@@ -63,15 +63,15 @@ async function joinGroup(reading: Reading, group: ToldFact[], corrected: ToldFac
     if (!fact || present.length < 2) continue;
     const [first, ...others] = present;
     first.fact = fact;
-    first.files = [...new Set(present.flatMap(({ files }) => files))].slice(0, MOST_EVIDENCE_FILES);
     putInto(reading, first, others);
   }
 }
 
 /** The first fact stays and remembers where the others were found. */
-function putInto(reading: Reading, first: ToldFact, others: ToldFact[]): void {
+export function putInto(reading: Reading, first: ToldFact, others: ToldFact[]): void {
   const places = new Set([first, ...others].flatMap(({ unit, also }) => [unit, ...also]));
   places.delete(first.unit);
   first.also = [...places];
+  first.files = [...new Set([first, ...others].flatMap(({ files }) => files))].slice(0, MOST_EVIDENCE_FILES);
   for (const { id } of others) reading.told.delete(id);
 }

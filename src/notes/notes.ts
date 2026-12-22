@@ -1,6 +1,6 @@
 /**
  * What the next run needs to know: which files were read and as they were, where every fact comes from, and what is left to
- * do. This is what makes updates cheap and what lets a fact keep its id. It names files and holds no code, and it leaves the
+ * do. This is what makes updates cheap and what lets a fact keep its id. It names files, says in plain words who may do what, and holds no code, and it leaves the
  * run only locked (`seal.ts`).
  */
 import type { Settled } from "../read/look-again.ts";
@@ -27,6 +27,7 @@ export function makeNotes(reading: Reading, settled: Settled, released: Set<stri
     plannedFiles: reading.plannedFiles,
     units: [...reading.units.values()],
     shared: reading.plan.shared,
+    rules: reading.plan.rules,
     evidence,
     skipped: reading.plan.skip,
     unsettled: settled.unsettled,

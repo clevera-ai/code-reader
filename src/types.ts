@@ -133,6 +133,21 @@ export interface ReadingPlan {
   shared: string[];
   /** A file, or a folder with everything in it. */
   skip: { path: string; reason: string }[];
+  /** Goes along with every unit too. */
+  rules: AccessRules;
+}
+
+/** Who may do what in the app, worked out once from all code that decides it (`read/access-rules.ts`). */
+export interface AccessRules {
+  rules: AccessRule[];
+  /** The code they were worked out from: path → hash. */
+  hashes: Record<string, string>;
+}
+
+export interface AccessRule {
+  what: string;
+  who: string;
+  files: string[];
 }
 
 /** What the planner sees of a repository: names and sizes, never contents. */
@@ -180,6 +195,8 @@ export interface Notes {
   plannedFiles: number;
   units: NotedUnit[];
   shared: string[];
+  /** Notes of an earlier version have none; they are then worked out in the next run that reads something. */
+  rules?: AccessRules;
   /** Where each fact comes from. */
   evidence: Record<string, Evidence>;
   /** Files and folders the plan decided hold nothing for customers, with the reason. */

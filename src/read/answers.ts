@@ -85,11 +85,11 @@ export interface AddedAnswer {
 /** What a change brought, each with the line that brought it. */
 export const ADDED = object({ facts: list(object({ changed_line: text, fact: FACT })) });
 
-export interface AddedReviewAnswer {
+export interface CorrectionsAnswer {
   drop: { ref: string; why: string }[];
   fix: { ref: string; fact: WrittenFact }[];
 }
-export const ADDED_REVIEW = object({
+export const CORRECTIONS = object({
   drop: list(object({ ref: text, why: text })),
   fix: list(object({ ref: text, fact: FACT })),
 });
@@ -98,6 +98,20 @@ export interface WeighedAnswer {
   keep_old: string[];
 }
 export const WEIGHED = object({ keep_old: list(text) });
+
+export interface RulesAnswer {
+  rules: { what: string; who: string; files: string[] }[];
+}
+export const RULES = object({ rules: list(object({ what: text, who: text, files: list(text) })) });
+
+export interface RepeatsAnswer {
+  join: { refs: string[]; fact: WrittenFact }[];
+  conflicts: { refs: string[]; question: string }[];
+}
+export const REPEATS = object({
+  join: list(object({ refs: list(text), fact: FACT })),
+  conflicts: list(object({ refs: list(text), question: text })),
+});
 
 export interface JoinedAnswer {
   covered: { ref: string; by: string }[];
