@@ -79,9 +79,12 @@ export interface Snapshot {
   secretsHidden: number;
   /** Text on screen in the app's own language, by key; kept apart per app in a monorepo. */
   wording: Wording[];
+  /** Project files such as package.json. Used here to find the apps and follow imports; no model ever gets them. */
+  manifests: Map<string, string>;
 }
 
 export interface SourceFile {
+  /** A file too large to read at once is held in parts: `a/b.ts`, `a/b.ts (part 2)`, and so on. */
   path: string;
   text: string;
   /** Same content, same hash: this is how a moved file is recognised. */
@@ -98,8 +101,55 @@ export interface Wording {
 }
 
 export type LeftOutReason =
-  | "hidden file" | "secret or key file" | "data file" | "dependency" | "build output" | "generated" | "test"
-  | "infrastructure" | "documentation" | "binary" | "too large" | "other language" | "not source code" | "link or unsafe path";
+  | "hidden file"
+  | "secret or key file"
+  | "data file"
+  | "dependency"
+  | "build output"
+  | "generated"
+  | "test"
+  | "infrastructure"
+  | "documentation"
+  | "binary"
+  | "too large"
+  | "database migration"
+  | "other language"
+  | "not source code"
+  | "link or unsafe path";
+
+/** What the plan decided about reading a repository. `shared` files go along with every unit. */
+export interface ReadingPlan {
+  product: string;
+  shared: string[];
+  /** A file, or a folder with everything in it. */
+  skip: { path: string; reason: string }[];
+}
+
+/** What the planner sees of a repository: names and sizes, never contents. */
+export interface RepositoryMap {
+  /** The folder this map shows; "" for the whole repository. */
+  folder: string;
+  files: number;
+  tokens: number;
+  /** All programming languages in the commit, most files first. `read` is false when none of its files can be read. */
+  languages: { name: string; files: number; read: boolean }[];
+  /** The separate apps and packages, by their project files. */
+  apps: { root: string; name: string; files: number; tokens: number }[];
+  folders: FolderSummary[];
+  /** Files most others import: candidates for `shared`. */
+  oftenUsed: { path: string; usedBy: number; tokens: number }[];
+}
+
+export interface FolderSummary {
+  path: string;
+  /** With everything below it. */
+  files: number;
+  tokens: number;
+  /** Files directly in this folder; cut short, see `files`. */
+  names: string[];
+  /** True when its subfolders are not listed: ask for the map of this folder to see them. */
+  more: boolean;
+}
 
 /** Files that are read together, usually one screen with what it uses. */
 export interface Unit {

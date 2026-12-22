@@ -1,0 +1,20 @@
+{
+  // Node runs the .ts files as they are. This file is only for `npm run types`, which checks them.
+  "compilerOptions": {
+    "target": "es2024",
+    "lib": ["es2024", "esnext.iterator"],
+    "module": "nodenext",
+    "types": ["node"],
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "skipLibCheck": true
+  },
+  "include": ["src", "dev", "test"]
+}
