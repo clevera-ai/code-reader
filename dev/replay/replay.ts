@@ -192,7 +192,7 @@ export class Replay {
     for (const word of known
       ? [known]
       : "alpha beta gamma delta kappa sigma omega theta lambda epsilon zeta eta".split(" ")) {
-      for (const more of known ? [""] : ["", "x", "y", "z", "xx", "yy", "zz"]) {
+      for (const more of known ? [""] : ["", ..."abcdefghijklmnopqrstuvwxyz"]) {
         const text = sentence(word + more);
         if (sentencesIn(`"${text}"`, this.#oneIn).size === 0) continue;
         this.#chosen.set(key, word + more);
