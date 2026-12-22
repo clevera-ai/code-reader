@@ -4,7 +4,6 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-  id-token: write
 jobs:
   # Types, style, and the promises of the README. Needs no key and contacts nobody.
   offline:
@@ -21,6 +20,10 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund --silent
       - run: npm run check
   preview:
+    # `read.yml` asks for both, also when it sends nothing. The job above runs developer tools and gets no identity.
+    permissions:
+      contents: read
+      id-token: write
     uses: ./.github/workflows/read.yml
     with:
       source: cvs_preview
