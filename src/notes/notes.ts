@@ -14,6 +14,7 @@ const MOST_GONE = 1000;
 export function makeNotes(reading: Reading, settled: Settled, released: Set<string>): Notes {
   const evidence: Record<string, Evidence> = {};
   for (const [id, home] of reading.homes) if (!settled.absent.has(id)) evidence[id] = home;
+  for (const [id, place] of reading.deleted) if (!settled.absent.has(id)) evidence[id] = place;
   for (const { id, unit, files, also, change } of reading.told.values()) {
     if (change === "same" || released.has(id)) evidence[id] = { unit, files, also };
   }
@@ -30,12 +31,13 @@ export function makeNotes(reading: Reading, settled: Settled, released: Set<stri
     skipped: reading.plan.skip,
     unsettled: settled.unsettled,
     unchecked: [...unchecked.map(({ id }) => id), ...notLookedAt],
-    gone: goneFacts(reading, settled),
+    gone: goneFacts(reading, settled, evidence),
   };
 }
 
-function goneFacts(reading: Reading, settled: Settled): Notes["gone"] {
-  const before = [...reading.gone.values()].filter(({ id }) => !reading.told.has(id));
+/** One that is in the code again stays in this list when its new text was held back: Clevera got nothing about it. */
+function goneFacts(reading: Reading, settled: Settled, evidence: Notes["evidence"]): Notes["gone"] {
+  const before = [...reading.gone.values()].filter(({ id }) => !(id in evidence));
   const now = [...settled.absent.keys()].map((id) => {
     const home = reading.homes.get(id) ?? { unit: "", files: [] };
     return { ...home, id, ...plainFact(reading.known.get(id)!) };

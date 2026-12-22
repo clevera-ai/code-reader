@@ -115,7 +115,7 @@ function nextPlace(reading: Reading, id: string): string | undefined {
   ];
   const next = places.find(
     ({ unit, times }) =>
-      unit !== undefined && reading.units.has(unit) && asked.filter((id) => id === unit).length < times,
+      unit !== undefined && reading.units.has(unit) && asked.filter((place) => place === unit).length < times,
   );
   return next?.unit;
 }
@@ -145,7 +145,10 @@ export function settle(reading: Reading): Settled {
   for (const id of new Set([...openFacts(reading), ...reading.lookAgain.keys()])) {
     if (reading.told.has(id) || !reading.known.has(id)) continue;
     // Its file is still in the repository, but this version of the reader doesn't read such files: nothing is known.
-    if (reading.homes.get(id)?.files.some((path) => notReadAnyMore.has(path))) continue;
+    const place = reading.homes.get(id) ?? reading.deleted.get(id);
+    if (place?.files.some((path) => notReadAnyMore.has(path))) continue;
+    // Nobody was asked about it: it has no known place, and no code is like it. That proves nothing, so it stays as it was.
+    if (!place && !reading.doubts.has(id)) continue;
     const isLookedForEverywhere = !reading.lookAgain.has(id) && nextPlace(reading, id) === undefined;
     if (everythingIsRead && isLookedForEverywhere) {
       settled.absent.set(id, reading.doubts.get(id)?.why || "This is no longer in the app.");

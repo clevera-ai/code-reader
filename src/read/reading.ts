@@ -43,6 +43,9 @@ export interface Reading {
   readonly known: ReadonlyMap<string, KnownFact>;
   /** Where known facts were found, in this commit's units and paths. Facts without an entry have no known place. */
   readonly homes: Map<string, Evidence>;
+  /** Known facts whose unit is gone and whose files are not read any more, mostly because they were deleted, with where they were. */
+  readonly deleted: Map<string, Evidence>;
+  /** Facts that were called absent in an earlier reading. When one is found again, it gets its old id. */
   readonly gone: Map<string, KnownFact & Evidence>;
   readonly told: Map<string, ToldFact>;
   readonly doubts: Map<string, Doubt>;

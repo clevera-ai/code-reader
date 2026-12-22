@@ -40,6 +40,7 @@ export async function startReading(start: Start): Promise<{ reading: Reading; re
     units: new Map(units.map((unit) => [unit.id, unit])),
     known: new Map(start.known.map((fact) => [fact.id, fact])),
     homes: new Map(),
+    deleted: new Map(),
     gone: new Map(),
     told: new Map(),
     doubts: new Map(),
@@ -123,8 +124,10 @@ function takeNotes(reading: Reading, notes: Notes, oldCode: Snapshot | null): vo
     if (hasSameContent(unit, before) || old?.isOnlyReformatted(unit, before)) unit.state = "read";
   }
   for (const [id, evidence] of Object.entries(notes.evidence)) {
+    if (!reading.known.has(id)) continue;
     const home = homeNow(reading, evidence, moved);
-    if (home && reading.known.has(id)) reading.homes.set(id, home);
+    if (home) reading.homes.set(id, home);
+    else reading.deleted.set(id, evidence);
   }
   for (const fact of notes.gone) if (!reading.known.has(fact.id)) reading.gone.set(fact.id, fact);
   for (const id of notes.unsettled) if (reading.homes.has(id)) reading.lookAgain.set(id, []);
@@ -171,12 +174,14 @@ function homeNow(reading: Reading, evidence: Evidence, moved: Map<string, string
 function takeSaved(reading: Reading, saved: SavedReading, moved: Map<string, string>): boolean {
   let isUsed = false;
   const current = new Set<string>();
+  const readThere = new Set<string>();
   for (const before of saved.units) {
     const unit = reading.units.get(before.id);
     if (!unit || !hasSameContent(unit, before)) continue;
     current.add(unit.id);
     if (before.state !== "read" || unit.state === "read") continue;
     unit.state = "read";
+    readThere.add(unit.id);
     isUsed = true;
   }
   for (const told of saved.told) {
@@ -195,6 +200,18 @@ function takeSaved(reading: Reading, saved: SavedReading, moved: Map<string, str
   for (const [id, doubt] of saved.doubts) {
     const asked = doubt.asked.filter((unit) => current.has(unit));
     if (reading.known.has(id) && asked.length > 0) reading.doubts.set(id, { ...doubt, asked });
+  }
+  // The unit was read, but the model left these facts out of its answer, and the run ended before it could ask again.
+  for (const [id, { unit }] of reading.homes) {
+    if (
+      readThere.has(unit) &&
+      reading.units.get(unit)?.state === "read" &&
+      !reading.told.has(id) &&
+      !reading.doubts.has(id) &&
+      !reading.lookAgain.has(id)
+    ) {
+      reading.lookAgain.set(id, []);
+    }
   }
   return isUsed || reading.told.size > 0;
 }
