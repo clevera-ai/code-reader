@@ -16,6 +16,13 @@ const FILES_BETWEEN_PAUSES = 200;
 
 /** `teamInvite`, `team_invite`, `TeamInvite`, `MAX_SEATS`, `billing.maxSeats` */
 const CODE_NAME = /\b(?:[a-z]+[A-Z]\w*|[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]*)+|\w+_\w+|[a-z]\w*(?:\.[a-z]\w*)+)\b/g;
+const IS_CODE_NAME = new RegExp(`^(?:${CODE_NAME.source})$`);
+/** A word of the code with the sign before it. */
+const WORD_WITH_SIGN = /([^\w~-]|^)([\w~-]+)/g;
+/** Signs before a word that is written as part of an address or in quotes: `"/teamSettings"`, `resources :team_members`. */
+const BEGINS_ADDRESS_WORD = /["'`/:^]/;
+/** Folders that hold source code. A path that goes through one is not the address of a page. */
+const SOURCE_FOLDER = /(?:^|\/)(?:src|apps?|lib|packages|resources|internal|pkg)\//;
 const IDENTIFIER = /[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*){0,4}/g;
 /** A word with a capital in the middle of a sentence: in a comment, often the name of a colleague or a customer. */
 const NAME_IN_SENTENCE = /(?<=[\p{L}\p{N},;'")] )\p{Lu}\p{Ll}{2,30}(?![\p{L}\p{N}])/gu;
@@ -82,6 +89,8 @@ export class Traces {
   private readonly peopleNames = new Wanted();
   private readonly ordinaryWords = new Wanted();
   private readonly routeWords = new Wanted();
+  /** Addresses that may really be the path of a source file or folder, without the slash they begin with. */
+  private readonly sourcePaths = new Wanted();
   private readonly shownRows = new Wanted();
   private readonly shownWords = new Wanted();
   private readonly shownTexts = new Wanted();
@@ -122,8 +131,10 @@ export class Traces {
     this.shownParts.add(part);
   }
 
-  expectRouteWord(word: string): void {
-    this.routeWords.add(word);
+  expectRoute(route: string, words: string[]): void {
+    for (const word of words) this.routeWords.add(word);
+    const path = route.replace(/^\/|\/$/g, "");
+    if (SOURCE_FOLDER.test(path)) this.sourcePaths.add(path);
   }
 
   async lookThrough(snapshot: Snapshot): Promise<void> {
@@ -133,8 +144,35 @@ export class Traces {
     let count = 0;
     for (const file of snapshot.files.values()) {
       if (++count % FILES_BETWEEN_PAUSES === 0) await pause();
-      for (const part of file.path.split(/[/.]/)) this.routeWords.look(part);
+      this.lookAtPath(file.path);
       this.lookAtSource(sourcePartsOf(file.path, file.text));
+    }
+  }
+
+  /** Names of files and folders are names in the code. Many frameworks also make the addresses of pages from them. */
+  private lookAtPath(path: string): void {
+    for (const part of path.split(/[/.]/)) {
+      this.routeWords.look(part);
+      this.codeNames.look(part);
+    }
+    this.codeNames.look(path.slice(path.lastIndexOf("/") + 1));
+    if (this.sourcePaths.isEmpty) return;
+    this.sourcePaths.look(path.replace(/\.[^/]*$/, ""));
+    for (let end = path.lastIndexOf("/"); end > 0; end = path.lastIndexOf("/", end - 1)) {
+      this.sourcePaths.look(path.slice(0, end));
+    }
+  }
+
+  /** A word shaped like a name in the code counts only where it stands as part of an address, not as a variable. */
+  private lookForRouteWords(parts: SourceParts): void {
+    if (this.routeWords.isEmpty) return;
+    for (const [, before, word] of parts.code.matchAll(WORD_WITH_SIGN)) {
+      if (BEGINS_ADDRESS_WORD.test(before!) || !IS_CODE_NAME.test(word!)) this.routeWords.look(word!);
+    }
+    // `customers/{customer}/archive` is an address too, though it looks like a text for people.
+    for (const text of parts.likelyOnScreen) {
+      if (!text.includes("/") || /\s/.test(text)) continue;
+      for (const word of text.match(/[\w~-]+/g) ?? []) this.routeWords.look(word);
     }
   }
 
@@ -150,8 +188,7 @@ export class Traces {
         this.ordinaryWords.look(word);
     }
     if (!this.codeRows.isEmpty) this.codeRows.lookForRows(codePiecesOf(parts.code), CODE_PIECES_IN_A_ROW);
-    if (!this.routeWords.isEmpty)
-      for (const word of parts.code.match(/[\w~-]+/g) ?? []) this.routeWords.look(word);
+    this.lookForRouteWords(parts);
     for (const name of parts.code.match(IDENTIFIER) ?? []) {
       this.codeNames.look(name);
       this.ordinaryWords.look(name.toLowerCase());
@@ -197,6 +234,10 @@ export class Traces {
 
   isRouteWord(word: string): boolean {
     return this.routeWords.found.has(word);
+  }
+
+  isSourcePath(route: string): boolean {
+    return this.sourcePaths.found.has(route.replace(/^\/|\/$/g, ""));
   }
 
   /** What a text has in common with the code, in words that quote nothing. */

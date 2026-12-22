@@ -31,7 +31,7 @@ export async function checkFacts(facts: FactToCheck[], snapshot: Snapshot): Prom
   for (const { fact, why } of facts) {
     for (const text of textsOf(fact, why)) expect(text, traces);
     for (const label of fact.labels) traces.expectLabel(label);
-    for (const word of wordsOfRoute(fact.route)) traces.expectRouteWord(word);
+    traces.expectRoute(fact.route, wordsOfRoute(fact.route));
   }
   if (facts.length > 0) await traces.lookThrough(snapshot);
 
@@ -92,6 +92,7 @@ function reasonsInFields(fact: Fact, traces: Traces): string[] {
   if (fact.route !== "" && !isRoute(fact.route)) reasons.push("not an address");
   else if (!wordsOfRoute(fact.route).every((word) => traces.isRouteWord(word)))
     reasons.push("unknown address");
+  else if (traces.isSourcePath(fact.route)) reasons.push("file name");
   if ([...fact.roles, ...fact.plans].some((name) => name.length > LONGEST_NAME)) reasons.push("not a name");
   return reasons;
 }

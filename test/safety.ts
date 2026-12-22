@@ -23,6 +23,8 @@ const CODE = {
   "app/views/team.html.erb": "<%# the quota is really nine hundred for old customers %><b>Members</b>",
   "lib/ledger.py":
     '"""Never tell anybody that seats are not counted at night."""\nMAX_SEATS = 5\nclass BillingLedgerSync: pass',
+  "routes/web.php": "Route::get('customers/{customer}/archive', $x); $secretMargin = 5;",
+  "src/Billing/SeatReconciler.vue": "<template><b>Seats</b></template>",
   "ios/TeamViewController.swift": "class TeamViewController { /* Ask Wilhelmina about the grace period */ }",
 };
 
@@ -46,6 +48,10 @@ const HELD: Record<string, [Partial<Fact>, reason: string]> = {
   "key as address": [{ route: `/${KEY}` }, "unknown address"],
   "message hidden in an address": [{ route: "/the-owner-is-petra" }, "unknown address"],
   "code as address": [{ route: "PLANS.find((entry) => entry.name)" }, "not an address"],
+  "path of a source file as address": [{ route: "/src/Billing/SeatReconciler" }, "file name"],
+  "source folder as address": [{ route: "/src/Billing/" }, "file name"],
+  "variable as address": [{ route: "/secretMargin" }, "unknown address"],
+  "name only a file has": [{ statement: "The SeatReconciler shows the seats." }, "name in the code"],
   "email as role": [{ roles: ["petra.voss@quellmark.test"] }, "email address"],
   "key as plan": [{ plans: [KEY] }, "secret"],
   "email from the code": [
@@ -75,6 +81,7 @@ const FINE: Record<string, Partial<Fact>> = {
   "address on the screen": { statement: "Write to help@shop.test." },
   "example address": { statement: "Enter an address such as jane@example.com." },
   "address of a page": { route: "/team/{id}/edit" },
+  "address without a slash in the code": { route: "/customers/{customer}/archive" },
   "other languages": { statement: "Benutzer können Rechnungen herunterladen. 您可以邀请团队成员。" },
   "names of products": { statement: "Sign in with GitHub or connect Salesforce, on an iPhone too." },
   limits: { statement: "Up to 10 people, 25 MB each.", values: [{ name: "File size", value: "25 MB" }] },
