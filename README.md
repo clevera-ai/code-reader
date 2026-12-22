@@ -5,7 +5,7 @@
 
 [Clevera](https://clevera.ai) writes help articles for software products. To get the details right, it needs to know how your app really behaves: the steps of a task, the limits, who may do what, and what an error message means. Your source code has those answers.
 
-This reader finds them **inside your own GitHub Actions run** and sends Clevera short, plain-language facts. **Your code is never sent to Clevera.** Everything the reader does is in this repository, so your team can check it.
+This reader finds them **inside your own GitHub Actions run** and sends Clevera short, plain-language facts. **Your code is never sent to Clevera.** The files it selects go from your run straight to OpenAI, with detected secrets hidden. Everything the reader does is in this repository, so your team can check it.
 
 > [!NOTE]
 > Code reading is in early testing and is not open to every Clevera workspace yet. Ask [support@clevera.ai](mailto:support@clevera.ai) about access.
@@ -18,7 +18,7 @@ This reader finds them **inside your own GitHub Actions run** and sends Clevera 
 flowchart TB
   subgraph GH["Inside your GitHub Actions run"]
     direction LR
-    A["Read your code<br/>in memory"] --> B["Leave out files,<br/>hide secrets"] --> C["Write and check<br/>facts with AI"] --> D["Hold back<br/>unsafe facts"]
+    A["Read your code<br/>in memory"] --> B["Leave out files,<br/>hide secrets"] --> C["AI providers write<br/>and check facts"] --> D["Hold back<br/>unsafe facts"]
   end
   GH -- "Facts only, never code" --> F["You approve them in Clevera"]
   F --> G["Help articles"]
@@ -26,7 +26,7 @@ flowchart TB
 
 1. You merge to the branch you chose, and the run starts.
 2. The reader picks the files that describe your product and hides the secrets it finds in them.
-3. AI models turn those files into facts and check them.
+3. An OpenAI model reads those files and writes the facts. An Anthropic model checks the facts without seeing the code.
 4. A safety check holds back facts that look like code or internal details. The rest go to Clevera.
 5. You approve, edit or hide each fact. **Only approved facts are used in articles.**
 
