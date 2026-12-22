@@ -39,19 +39,22 @@ export async function matchNewFacts(reading: Reading): Promise<void> {
   if (fresh.length === 0) return;
   const open: Question[] = [];
   const matches = new Map<string, Match>();
+  const compared: ToldFact[] = [];
   for (const question of candidatesFor(reading, fresh)) {
     const exact = question.others.find(({ fact }) => isSameText(fact, question.fresh.fact));
     if (exact) matches.set(question.fresh.id, { id: exact.id, verdict: "same", why: "" });
-    else if (question.others.length > 0) open.push(question);
-    else question.fresh.compared = true;
+    if (exact || question.others.length === 0) compared.push(question.fresh);
+    else open.push(question);
   }
   const groups = groupsOf(open, ({ others }) => others.length, PAIRS_AT_ONCE);
   await forEachTogether(groups, async (group) => void (await succeeds(reading, () => decide(group))));
+  // Marked and merged without a pause between: a checkpoint of the one without the other would lose the match for ever.
+  for (const each of compared) each.compared = true;
   mergeMatches(reading, fresh, matches);
 
   async function decide(group: Question[]): Promise<void> {
     for (const [id, match] of await askWhichMatch(reading, group)) matches.set(id, match);
-    for (const { fresh } of group) fresh.compared = true;
+    compared.push(...group.map(({ fresh }) => fresh));
   }
 }
 
@@ -59,7 +62,8 @@ function candidatesFor(reading: Reading, fresh: ToldFact[]): Question[] {
   const position = new Map(fresh.map(({ id }, index) => [id, index]));
   const others: Other[] = [];
   for (const [id, fact] of reading.known) others.push({ id, fact: reading.told.get(id)?.fact ?? fact });
-  for (const [id, fact] of reading.gone) if (!reading.told.has(id)) others.push({ id, fact });
+  // One that this run already brought back counts too, or the next text about it would get a second id.
+  for (const [id, fact] of reading.gone) others.push({ id, fact: reading.told.get(id)?.fact ?? fact });
   for (const told of reading.told.values()) if (told.change === "new") others.push(told);
   const index = new LikenessIndex(others, ({ fact }) => wordsOfFact(fact));
   const lost = lostFactsLike(reading, fresh);
