@@ -12,8 +12,6 @@ import { keepUnits, placeBesideUsers } from "./kept-units.ts";
 import { isCommand, isScreen } from "./screens.ts";
 import { belongsToScreen, FULL_TOKENS, tokensIn, TOO_LARGE_TOKENS, type Work } from "./unit-work.ts";
 
-export { mapOf } from "./map.ts";
-
 /** Smaller units are put together with their neighbours: each one costs a reading of the shared files. */
 const SMALL_TOKENS = 14_000;
 

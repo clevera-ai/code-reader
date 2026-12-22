@@ -9,7 +9,7 @@ import { isSameText, tidyWhy } from "./fact-text.ts";
 import { LikenessIndex, wordsOfFact } from "./likeness.ts";
 import { factLine, fenced, promptFrom } from "./prompt.ts";
 import { plainFact, type Reading, tell, type ToldFact } from "./reading.ts";
-import { succeeds } from "./read-units.ts";
+import { askSafely } from "./read-units.ts";
 import { forEachTogether, groupsOf } from "./together.ts";
 
 /** Known facts, and facts that left the code earlier: missing one here would give the same thing a second id. */
@@ -47,7 +47,9 @@ export async function matchNewFacts(reading: Reading): Promise<void> {
     else open.push(question);
   }
   const groups = groupsOf(open, ({ others }) => others.length, PAIRS_AT_ONCE);
-  await forEachTogether(groups, async (group) => void (await succeeds(reading, () => decide(group))));
+  await forEachTogether(groups, async (group) => {
+    await askSafely(reading, () => decide(group));
+  });
   // Marked and merged without a pause between: a checkpoint of the one without the other would lose the match for ever.
   for (const each of compared) each.compared = true;
   mergeMatches(reading, fresh, matches);

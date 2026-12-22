@@ -5,7 +5,7 @@
  */
 import { ModelError } from "../outbound/model-error.ts";
 import type { Checker } from "../outbound/anthropic.ts";
-import { mapOf } from "../select/units.ts";
+import { mapOf } from "../select/map.ts";
 import type { ReadingPlan, RepositoryMap, Snapshot } from "../types.ts";
 import { PLAN, type PlanAnswer } from "./answers.ts";
 import { shorten } from "./fact-text.ts";

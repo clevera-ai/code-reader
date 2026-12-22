@@ -9,7 +9,7 @@ import { checkFacts } from "../protect/safety-check.ts";
 import type { Fact } from "../types.ts";
 import { CHECK, type CheckAnswer } from "./answers.ts";
 import { newFactId, tidyFact } from "./fact-text.ts";
-import { lookAt } from "./look-again.ts";
+import { askAgain } from "./look-again.ts";
 import { factLine, fenced, promptFrom, shortNames } from "./prompt.ts";
 import { currentText, plainFact, type Reading, tell, type ToldFact } from "./reading.ts";
 import { forEachTogether } from "./together.ts";
@@ -100,7 +100,7 @@ async function checkPart(reading: Reading, part: Part): Promise<void> {
   const unanswered = new Set<string>();
   for (const [unit, asked] of questions) {
     const ids = [...new Set(asked.map(({ id }) => id))];
-    if (!(await lookAt(reading, unit, ids, asked))) for (const id of ids) unanswered.add(id);
+    if (!(await askAgain(reading, unit, ids, asked))) for (const id of ids) unanswered.add(id);
   }
   for (const id of part.ids) {
     const told = reading.told.get(id);

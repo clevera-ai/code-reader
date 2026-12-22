@@ -33,7 +33,7 @@ export function movedFiles(snapshot: Snapshot, before: Notes): Map<string, strin
   return moves;
 }
 
-type Record = (from: string, to: string) => void;
+type RecordMove = (from: string, to: string) => void;
 
 /** The surest sign: the content did not change at all. */
 function pairSameContent(
@@ -41,7 +41,7 @@ function pairSameContent(
   hashes: Map<string, string>,
   missing: Set<string>,
   added: Set<string>,
-  record: Record,
+  record: RecordMove,
 ): void {
   const byHash = new Map<string, string[]>();
   for (const path of added) addTo(byHash, snapshot.files.get(path)!.hash, path);
@@ -58,7 +58,7 @@ function pairSameFolderMove(
   moves: Map<string, string>,
   missing: Set<string>,
   added: Set<string>,
-  record: Record,
+  record: RecordMove,
 ): void {
   const folderMoves = new Map<string, Map<string, number>>();
   for (const [from, to] of moves) {
@@ -93,7 +93,7 @@ function withoutSameEnding(first: string, second: string): [string, string] {
 }
 
 /** The same telling name, gone in one place and new in one other; also `Invite.js` that became `Invite.tsx`. */
-function pairSameName(missing: Set<string>, added: Set<string>, record: Record): void {
+function pairSameName(missing: Set<string>, added: Set<string>, record: RecordMove): void {
   const byName = new Map<string, string[]>();
   for (const path of added) addTo(byName, stemOf(path), path);
   const missingNames = new Map<string, number>();

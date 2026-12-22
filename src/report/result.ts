@@ -6,7 +6,7 @@ import { MOST_SEALED_CHARACTERS } from "../outbound/clevera.ts";
 import { settle } from "../read/look-again.ts";
 import { type Reading, waitingUnits } from "../read/reading.ts";
 import { release, type Released } from "../read/release.ts";
-import { mapOf } from "../select/units.ts";
+import { mapOf } from "../select/map.ts";
 import type { Notes, Receipt, Result, Snapshot } from "../types.ts";
 
 /** Clevera takes 20,000 changes and 16 MB, the locked notes included. */

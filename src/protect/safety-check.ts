@@ -29,7 +29,7 @@ const LONGEST_NAME = 60;
 export async function checkFacts(facts: FactToCheck[], snapshot: Snapshot): Promise<SafetyResult> {
   const traces = new Traces();
   for (const { fact, why } of facts) {
-    for (const text of textsOf(fact, why)) expect(text, traces);
+    for (const text of textsOf(fact, why)) lookFor(text, traces);
     for (const label of fact.labels) traces.expectLabel(label);
     traces.expectRoute(fact.route, wordsOfRoute(fact.route));
   }
@@ -52,7 +52,7 @@ export async function checkFacts(facts: FactToCheck[], snapshot: Snapshot): Prom
 /** The same check for a single text. Reasons; empty means safe. */
 export async function checkText(text: string, snapshot: Snapshot): Promise<string[]> {
   const traces = new Traces();
-  expect(text, traces);
+  lookFor(text, traces);
   await traces.lookThrough(snapshot);
   return [...new Set(reasonsIn(text, traces))];
 }
@@ -69,7 +69,7 @@ function textsOf(fact: Fact, why: string): string[] {
   return texts.filter((text) => text !== "");
 }
 
-function expect(text: string, traces: Traces): void {
+function lookFor(text: string, traces: Traces): void {
   traces.expectText(text);
   for (const telltale of TELLTALES) {
     if (telltale.isFineOnScreen) for (const part of telltale.find(text)) traces.expectOnScreen(part);

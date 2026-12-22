@@ -6,7 +6,7 @@
 import { EFFECTS, type EffectsAnswer } from "../read/answers.ts";
 import { LikenessIndex, wordsOf, wordsOfFact } from "../read/likeness.ts";
 import { factLine, fenced, promptFrom, shortNames } from "../read/prompt.ts";
-import { succeeds } from "../read/read-units.ts";
+import { askSafely } from "../read/read-units.ts";
 import { plainFact, type Reading } from "../read/reading.ts";
 import { forEachTogether, groupsOf } from "../read/together.ts";
 import type { KnownFact } from "../types.ts";
@@ -46,7 +46,7 @@ export async function findEffects(reading: Reading): Promise<void> {
     }
   }
   await forEachTogether(suspicions, async (suspicion) => {
-    const isAnswered = await succeeds(reading, () => ask(reading, suspicion));
+    const isAnswered = await askSafely(reading, () => ask(reading, suspicion));
     // Without an answer every candidate is looked at, now or in the next run.
     if (!isAnswered) for (const { id } of suspicion.facts) remember(reading, id, suspicion.change);
   });

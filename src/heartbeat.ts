@@ -9,7 +9,7 @@ import type { ProgressLine } from "./report/log.ts";
 const EVERY_MS = 20_000;
 const CHECKPOINT_EVERY_MS = 60_000;
 
-export interface Heart {
+export interface HeartbeatParts {
   clevera: Clevera;
   progress: ProgressLine;
   spent(): number;
@@ -21,14 +21,14 @@ export interface Heart {
 }
 
 export class Heartbeat {
-  readonly #heart: Heart;
+  readonly #heart: HeartbeatParts;
   readonly #timer: NodeJS.Timeout;
   #savedAt = Date.now();
   #savedAtStep = "";
   #isBeating = false;
   #isStopped = false;
 
-  constructor(heart: Heart) {
+  constructor(heart: HeartbeatParts) {
     this.#heart = heart;
     this.#timer = setInterval(() => void this.#beat(), EVERY_MS);
     void this.#beat();

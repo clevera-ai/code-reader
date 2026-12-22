@@ -8,7 +8,7 @@ import { REVIEW, type ReviewAnswer } from "./answers.ts";
 import { isSameText, tidyFact } from "./fact-text.ts";
 import type { Settled } from "./look-again.ts";
 import { factLine, fenced, promptFrom, shortNames } from "./prompt.ts";
-import { succeeds } from "./read-units.ts";
+import { askSafely } from "./read-units.ts";
 import type { Reading } from "./reading.ts";
 import { forEachTogether, groupsOf } from "./together.ts";
 
@@ -38,9 +38,9 @@ export async function release(reading: Reading, settled: Settled): Promise<Relea
   const texts = told
     .filter(({ change }) => change !== "same")
     .map(({ id, fact, why }) => ({ id, fact, why }));
-  const { safe, blocked } = await passing(reading, texts);
-  const again = await reworded(reading, blocked);
-  for (const [id, text] of (await passing(reading, again)).safe) safe.set(id, text);
+  const { safe, blocked } = await splitBySafety(reading, texts);
+  const again = await askForPlainWords(reading, blocked);
+  for (const [id, text] of (await splitBySafety(reading, again)).safe) safe.set(id, text);
 
   const released: Released = {
     changes: [],
@@ -61,7 +61,7 @@ export async function release(reading: Reading, settled: Settled): Promise<Relea
 }
 
 /** Splits texts into those that may leave and those that may not. A "why" that may not is dropped, not the fact with it. */
-async function passing(
+async function splitBySafety(
   reading: Reading,
   texts: FactToCheck[],
 ): Promise<{ safe: Map<string, FactToCheck>; blocked: FactToCheck[] }> {
@@ -85,12 +85,12 @@ function withRealLabels(text: FactToCheck, result: SafetyResult): FactToCheck {
   };
 }
 
-async function reworded(reading: Reading, blocked: FactToCheck[]): Promise<FactToCheck[]> {
+async function askForPlainWords(reading: Reading, blocked: FactToCheck[]): Promise<FactToCheck[]> {
   const result: FactToCheck[] = [];
   const groups = groupsOf(blocked, () => 1, REWORDED_AT_ONCE);
   await forEachTogether(groups, async (group) => {
     // Without an answer they stay held back, which the receipt counts.
-    await succeeds(reading, async () => {
+    await askSafely(reading, async () => {
       const names = shortNames(group.map(({ id }) => id));
       const lines = group.map(({ id, fact }) => factLine(names.refOf(id), fact));
       const answer = await reading.reader.ask<ReviewAnswer>({

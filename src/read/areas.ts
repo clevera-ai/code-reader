@@ -5,7 +5,7 @@
 import { AREAS, type AreasAnswer } from "./answers.ts";
 import { shorten } from "./fact-text.ts";
 import { fenced, promptFrom, shortNames } from "./prompt.ts";
-import { succeeds } from "./read-units.ts";
+import { askSafely } from "./read-units.ts";
 import type { Reading, ToldFact } from "./reading.ts";
 import { forEachTogether } from "./together.ts";
 
@@ -34,7 +34,7 @@ export async function placeAreas(reading: Reading): Promise<void> {
     keys.slice(index * GROUPS_AT_ONCE, (index + 1) * GROUPS_AT_ONCE),
   );
   await forEachTogether(rounds, async (round) => {
-    const isDone = await succeeds(reading, () => place(reading, inUse, groups, round));
+    const isDone = await askSafely(reading, () => place(reading, inUse, groups, round));
     if (!isDone) for (const key of round) giveArea(groups.get(key)!, undefined);
   });
 }

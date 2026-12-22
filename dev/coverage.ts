@@ -5,7 +5,8 @@
 import { basename } from "node:path";
 import { readCommit } from "../src/fetch/snapshot.ts";
 import { mostUsefulFirst } from "../src/select/order.ts";
-import { makeUnits, mapOf } from "../src/select/units.ts";
+import { mapOf } from "../src/select/map.ts";
+import { makeUnits } from "../src/select/units.ts";
 import type { ReadingPlan, Snapshot, Unit } from "../src/types.ts";
 import { localArchive } from "./local-archive.ts";
 

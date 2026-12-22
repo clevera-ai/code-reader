@@ -28,7 +28,7 @@ const IDENTIFIER = /[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*){0,4}/g;
 const NAME_IN_SENTENCE = /(?<=[\p{L}\p{N},;'")] )\p{Lu}\p{Ll}{2,30}(?![\p{L}\p{N}])/gu;
 const CAPITAL_WORD = /(?<![\p{L}\p{N}])\p{Lu}\p{Ll}{2,30}(?![\p{L}\p{N}])/gu;
 
-export function wordsOf(text: string): string[] {
+export function wordsInOrder(text: string): string[] {
   return text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 }
 
@@ -105,13 +105,13 @@ export class Traces {
     for (const row of rowsOf(codePiecesOf(text), CODE_PIECES_IN_A_ROW)) {
       if (/[(){}=;[\]]/.test(row)) this.codeRows.add(row);
     }
-    for (const row of rowsOf(wordsOf(text), WORDS_IN_A_ROW)) {
+    for (const row of rowsOf(wordsInOrder(text), WORDS_IN_A_ROW)) {
       this.commentRows.add(row);
       this.shownRows.add(row);
     }
     for (const name of text.match(CODE_NAME) ?? []) this.codeNames.add(name);
     for (const name of text.match(CAPITAL_WORD) ?? []) this.peopleNames.add(name);
-    for (const word of wordsOf(text)) {
+    for (const word of wordsInOrder(text)) {
       this.shownWords.add(word);
       this.ordinaryWords.add(word);
     }
@@ -120,7 +120,7 @@ export class Traces {
   expectLabel(label: string): void {
     const plain = plainText(label);
     this.shownTexts.add(plain);
-    for (const word of wordsOf(plain)) {
+    for (const word of wordsInOrder(plain)) {
       const labels = this.labelsByWord.get(word);
       if (labels) labels.add(plain);
       else this.labelsByWord.set(word, new Set([plain]));
@@ -180,7 +180,7 @@ export class Traces {
     for (const text of parts.onScreen) this.lookAtShown(text, true);
     for (const text of parts.likelyOnScreen) this.lookAtShown(text, false);
     for (const comment of parts.comments) {
-      const words = wordsOf(comment);
+      const words = wordsInOrder(comment);
       this.commentRows.lookForRows(words, WORDS_IN_A_ROW);
       for (const name of comment.match(IDENTIFIER) ?? []) this.codeNames.look(name);
       for (const name of comment.match(NAME_IN_SENTENCE) ?? []) this.peopleNames.look(name);
@@ -198,7 +198,7 @@ export class Traces {
 
   private lookAtShown(text: string, isCertain: boolean): void {
     this.shownTexts.look(plainText(text));
-    const words = wordsOf(text);
+    const words = wordsInOrder(text);
     for (const word of words) {
       this.shownWords.look(word);
       this.ordinaryWords.look(word);
@@ -246,7 +246,7 @@ export class Traces {
     if (rowsOf(codePiecesOf(text), CODE_PIECES_IN_A_ROW).some((row) => this.codeRows.found.has(row))) {
       reasons.push("copied code");
     }
-    const rows = rowsOf(wordsOf(text), WORDS_IN_A_ROW);
+    const rows = rowsOf(wordsInOrder(text), WORDS_IN_A_ROW);
     if (rows.some((row) => this.commentRows.found.has(row) && !this.shownRows.found.has(row))) {
       reasons.push("copied comment");
     }
@@ -259,7 +259,9 @@ export class Traces {
 
   /** "GitHub" is a name in the code too, but the screens say it as well. */
   private isCodeName(name: string): boolean {
-    return this.codeNames.found.has(name) && !wordsOf(name).every((word) => this.shownWords.found.has(word));
+    return (
+      this.codeNames.found.has(name) && !wordsInOrder(name).every((word) => this.shownWords.found.has(word))
+    );
   }
 
   private isPerson(name: string): boolean {

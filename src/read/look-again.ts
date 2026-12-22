@@ -11,7 +11,7 @@ import { compareWithCode, type Judged } from "./compare.ts";
 import { likelyPlaces } from "./likely-places.ts";
 import { inPartsThatFit, partsOf } from "./parts.ts";
 import { recordNew, recordVerdicts } from "./read-unit.ts";
-import { succeeds } from "./read-units.ts";
+import { askSafely } from "./read-units.ts";
 import { type Reading, waitingUnits } from "./reading.ts";
 import { forEachTogether, groupsOf } from "./together.ts";
 
@@ -21,7 +21,11 @@ const GUESSED_PLACES = 2;
 /** Of the changes that are shown with the facts they may touch. */
 const MOST_CHANGE_CHARACTERS = 80_000;
 
-export async function lookAt(
+/**
+ * Asks the reader about known facts in one unit, all of its code in view. `questions` are what the checker wants to know.
+ * False: there was no answer.
+ */
+export async function askAgain(
   reading: Reading,
   unitId: string,
   ids: string[],
@@ -34,7 +38,7 @@ export async function lookAt(
     if (changes.length > 0) reading.shownChanges.set(id, changes);
   }
   const changes = [...new Set(ids.flatMap((id) => reading.shownChanges.get(id) ?? []))];
-  return succeeds(reading, async () => {
+  return askSafely(reading, async () => {
     const wantNew = questions.length > 0;
     await inPartsThatFit(reading, async () => {
       const judged = new Map<string, Judged>();
@@ -65,7 +69,9 @@ export async function lookAtTouchedFacts(reading: Reading): Promise<void> {
   const jobs = [...byUnit].flatMap(([unit, ids]) =>
     groupsOf(ids, sizeOf, MOST_CHANGE_CHARACTERS).map((group) => ({ unit, ids: group })),
   );
-  await forEachTogether(jobs, async ({ unit, ids }) => void (await lookAt(reading, unit, ids)));
+  await forEachTogether(jobs, async ({ unit, ids }) => {
+    await askAgain(reading, unit, ids);
+  });
 }
 
 /** Known facts that were looked for and not found yet, and those nobody knows a place for. */
@@ -91,7 +97,7 @@ export async function settleDoubts(reading: Reading): Promise<void> {
     if (byUnit.size === 0) break;
     await forEachTogether([...byUnit], async ([unit, ids]) => {
       const askedBefore = new Map(ids.map((id) => [id, timesAsked(reading, id)]));
-      await lookAt(reading, unit, ids);
+      await askAgain(reading, unit, ids);
       for (const id of ids) {
         if (!reading.told.has(id) && timesAsked(reading, id) === askedBefore.get(id)) unanswered.add(id);
       }

@@ -25,7 +25,7 @@ export async function readUnits(reading: Reading, budget: Budget): Promise<void>
       waitingUnits(reading),
       async (unit) => {
         if (reading.limits.readingIsOver) return;
-        const isRead = await succeeds(reading, () => readUnit(reading, unit));
+        const isRead = await askSafely(reading, () => readUnit(reading, unit));
         failures = isRead ? 0 : failures + 1;
         if (failures >= FAILURES_IN_A_ROW) reading.limits.stopReading("provider");
         reading.onProgress("reading", total - waitingUnits(reading).length, total);
@@ -36,10 +36,10 @@ export async function readUnits(reading: Reading, budget: Budget): Promise<void>
 }
 
 /**
- * Does one piece of work that asks the reader. False: it got no answer, and nothing was recorded. A limit that was reached
- * also ends the reading of everything else.
+ * Does one piece of work that asks the reader. When the reader doesn't answer, the run goes on: this gives back false, and
+ * nothing was recorded. A limit that was reached also ends the reading of everything else.
  */
-export async function succeeds(reading: Reading, work: () => Promise<void>): Promise<boolean> {
+export async function askSafely(reading: Reading, work: () => Promise<void>): Promise<boolean> {
   try {
     await work();
     return true;
