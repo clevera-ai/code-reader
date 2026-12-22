@@ -1,5 +1,5 @@
 /**
- * Everything that is sent to Clevera, in one file. There are seven calls. Facts and counts go in the clear; what names files
+ * Everything that is sent to Clevera, in one file. There are six calls. Facts and counts go in the clear; what names files
  * (`sealed`) is locked before it gets here. No call takes source code.
  */
 import type { KnownFact, Result } from "../types.ts";

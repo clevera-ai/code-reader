@@ -73,14 +73,19 @@ Add `preview: true` under `with:` and run the workflow. The run's summary lists 
 | | Your GitHub run | AI providers | Clevera |
 |---|---|---|---|
 | **Source code** | Read in memory | OpenAI gets the selected files, with detected secrets hidden | **Never** |
-| **File names** | Yes | Yes | **Only encrypted**, and Clevera has no key |
+| **File names** | Yes | Yes | **Only encrypted.** Clevera gets no key ([who can open them](#who-can-open-the-notes)) |
 | **Facts** | Written and checked here | Yes, to write and check them | Yes, after the safety check |
 | **Repository name, branch, commit id** | Yes | No | Yes |
+| **Who started the run** (GitHub user name), workflow file, run number | Yes | No | Yes, in the identity that GitHub signs |
 | **Progress, counts and AI cost** | Yes | No | Yes |
 
-- **OpenAI** reads the selected files and writes the facts. Requests are sent with response storage turned off (`store: false`).
-- **Anthropic** never gets your code. It sees file names and sizes, to plan the reading, and the facts, to check them.
-- **Notes for the next run** say which files each fact came from. They are encrypted in your run with a key made from your repository's contents ([`src/notes/seal.ts`](src/notes/seal.ts)).
+- **OpenAI** reads the selected files and writes the facts. When code changed, it also gets the lines that were removed. Requests are sent with response storage turned off (`store: false`).
+- **Anthropic** never gets your code. It sees the names and sizes of files and folders and the names of your packages, to plan the reading. It sees the facts that passed the safety check, to check them.
+- **Downloads.** The run gets this reader from GitHub and its packages from the npm registry.
+
+### Who can open the notes
+
+Notes for the next run say which files each fact came from. They are encrypted in your run before Clevera stores them. The key is made from an id that Git computes from your repository's contents ([`src/notes/seal.ts`](src/notes/seal.ts)). Everyone who can read your repository can work out that key. For a private repository that is your team, and Clevera is never sent the id. For a public repository it is everyone.
 
 ## How your code is protected
 
@@ -92,7 +97,9 @@ Add `preview: true` under `with:` and run the workflow. The run's summary lists 
 - **No shared password.** Each request to Clevera carries a short-lived identity signed by GitHub ([`src/outbound/clevera.ts`](src/outbound/clevera.ts)).
 - **Temporary AI access.** Unless you use your own keys, Clevera gives the run AI access that lasts an hour at most, and only to a released version of this workflow on a GitHub-hosted runner.
 
-Automatic checks lower the risk but can't catch everything. Keep secrets out of your code, and review each fact before you approve it.
+Automatic checks lower the risk but can't catch everything. These secrets are **not** recognised: a password in a comment or passed to a function without a telling name, a key made only of letters, and a short key without a telling name. Keep secrets out of your code, and review each fact before you approve it.
+
+Text in your code could also try to instruct the AI model. The model has no tools, so such a text can change what the facts say but can't make it do anything else. The safety check still applies, and you see every fact before you approve it.
 
 Found a security problem? See [SECURITY.md](SECURITY.md).
 

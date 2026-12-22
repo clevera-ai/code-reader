@@ -2,7 +2,8 @@
  * The words this reader uses. Start here, then read `main.ts`.
  *
  * The path of the data:  fetch → select → protect → read → protect → outbound
- * Only the files in `outbound/` open a connection. What Clevera receives is `Result`, below, and nothing else.
+ * Only the files in `outbound/` open a connection. Clevera receives `Result`, below, at the end. All
+ * calls to Clevera, with what they carry before that, are in `outbound/clevera.ts`.
  */
 
 // ---------------------------------------------------------------- What Clevera receives

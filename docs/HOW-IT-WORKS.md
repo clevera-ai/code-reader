@@ -15,7 +15,7 @@ Start with [`src/types.ts`](../src/types.ts). It holds the words used everywhere
 
 ### 1. The workflow starts one program
 
-[`.github/workflows/read.yml`](../.github/workflows/read.yml) downloads this repository, not yours, installs two packages without running their install scripts, and starts [`src/main.ts`](../src/main.ts). That file is the whole run from top to bottom. The settings come from [`src/settings.ts`](../src/settings.ts).
+[`.github/workflows/read.yml`](../.github/workflows/read.yml) downloads this repository, not yours, installs its packages without running install scripts, and starts [`src/main.ts`](../src/main.ts). That file is the whole run from top to bottom. The settings come from [`src/settings.ts`](../src/settings.ts).
 
 With `preview: true`, [`src/preview.ts`](../src/preview.ts) lists the files and ends there.
 
@@ -39,7 +39,7 @@ From here on [`src/heartbeat.ts`](../src/heartbeat.ts) reports the progress ever
 
 [`src/read/start-reading.ts`](../src/read/start-reading.ts) puts the code, the notes and the checkpoint together:
 
-- On the first run, a second AI model makes a plan from the names and sizes of your folders ([`plan.ts`](../src/read/plan.ts)). It never sees contents.
+- On the first run, a second AI model makes a plan from the names and sizes of your files and folders and the names of your packages ([`plan.ts`](../src/read/plan.ts)). It never sees contents.
 - [`src/select/units.ts`](../src/select/units.ts) groups the files into units. Units last for years. Later runs keep them and only find a place for new files.
 - [`src/update/what-changed.ts`](../src/update/what-changed.ts) compares each unit with the notes. A unit with the same contents is not read again, also when its files were moved, or when only the layout of the code changed.
 
@@ -56,7 +56,7 @@ A unit is recorded when all of it is done. One that fails halfway leaves nothing
 
 The questions are Markdown files in [`src/read/prompts/`](../src/read/prompts). The shape of every answer is in [`answers.ts`](../src/read/answers.ts), and an answer of another shape is thrown away.
 
-[`src/outbound/openai.ts`](../src/outbound/openai.ts) sends the questions. [`src/outbound/pace.ts`](../src/outbound/pace.ts) slows down when your AI account has a low limit, and sets money aside before each call, so that the spending limit holds.
+[`src/outbound/openai.ts`](../src/outbound/openai.ts) sends the questions. [`src/outbound/pace.ts`](../src/outbound/pace.ts) slows down when your AI account has a low limit, and sets money aside before each call, so that the spending limit holds. An answer that got lost counts with the most it can have cost.
 
 ### 6. Loose ends
 
@@ -67,9 +67,9 @@ The questions are Markdown files in [`src/read/prompts/`](../src/read/prompts). 
 | A fact's code isn't where it was. Is it gone, or did it move? | [`read/look-again.ts`](../src/read/look-again.ts) |
 | Do the facts contradict each other? | [`read/check-facts.ts`](../src/read/check-facts.ts) |
 
-A fact is called absent only when all code was read, its own place was asked twice, and so was every other place that showed it or is most like it. Anything less leaves it as it was.
+A fact is called absent only when all code was read and one of two things is true: the places that showed it or are most like it were asked and none of them has it, its own place twice; or its files were deleted and no other place is like it. Anything less leaves it as it was.
 
-The last question goes to the second model in [`src/outbound/anthropic.ts`](../src/outbound/anthropic.ts). It gets facts, never code. What it wants to know about the code, it asks the first model.
+The last question goes to the second model in [`src/outbound/anthropic.ts`](../src/outbound/anthropic.ts). It gets facts that pass the safety check, never code. What it wants to know about the code, it asks the first model.
 
 ### 7. Only safe facts leave
 
@@ -93,7 +93,7 @@ The last question goes to the second model in [`src/outbound/anthropic.ts`](../s
 | Facts that look like code are held back | [`protect/safety-check.ts`](../src/protect/safety-check.ts) | [`test/safety.ts`](../test/safety.ts) |
 | Anthropic never gets your code | [`read/plan.ts`](../src/read/plan.ts), [`read/check-facts.ts`](../src/read/check-facts.ts) | the replay |
 | OpenAI is told not to store requests | [`outbound/openai.ts`](../src/outbound/openai.ts) (`store: false`) | |
-| Clevera can't open the notes | [`notes/seal.ts`](../src/notes/seal.ts) | [`test/seal.ts`](../test/seal.ts) |
+| Clevera can't open the notes of a private repository | [`notes/seal.ts`](../src/notes/seal.ts) | [`test/seal.ts`](../test/seal.ts) |
 | No shared password | [`outbound/github-identity.ts`](../src/outbound/github-identity.ts) | the replay |
 | Your own keys stay in the run | [`outbound/keys.ts`](../src/outbound/keys.ts) | |
 | Later runs read only what changed | [`update/what-changed.ts`](../src/update/what-changed.ts) | the replay |

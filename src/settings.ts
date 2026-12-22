@@ -1,4 +1,4 @@
-/** What the workflow file and GitHub tell this run, from the environment. Nothing else is read from it. */
+/** What the workflow file and GitHub tell this run, from the environment. `github-identity.ts` and `log.ts` read the few names they need themselves. */
 import { readFileSync } from "node:fs";
 import type { OwnKeys } from "./outbound/keys.ts";
 import { Refused } from "./outbound/refused.ts";
