@@ -6,13 +6,15 @@
  */
 import { resolve } from "node:path";
 import { readCommit } from "../../src/fetch/snapshot.ts";
-import type { Snapshot } from "../../src/types.ts";
+import type { Snapshot, SourceFile } from "../../src/types.ts";
 import { localArchive } from "../local-archive.ts";
 import { borrow, commitWith, type Edits } from "./commits.ts";
 import { Judge, type Verdict } from "./judge.ts";
 import { SCENARIOS } from "./scenarios.ts";
 import { sentencesIn } from "./truth.ts";
 import { type RunEnd, type RunOptions, World } from "./world.ts";
+
+const MOST_TOKENS_TO_EDIT = 10_000;
 
 export class Replay {
   readonly world: World;
@@ -134,7 +136,7 @@ export class Replay {
   }
 
   /** Whole files with some of the made-up facts in them; not those a reader holds in parts. */
-  #filesWithFacts(): { path: string; text: string }[] {
+  #filesWithFacts(): SourceFile[] {
     const paths = new Set(this.#code!.files.keys());
     return [...this.#code!.files.values()].filter(
       ({ path, text }) =>
@@ -156,7 +158,10 @@ export class Replay {
   }
 
   editMany(edit: (text: string) => string, isFor: (path: string) => boolean = () => true): string {
-    const files = this.#filesWithFacts().filter(({ path }) => isFor(path));
+    // A file near the size where it is cut into parts would be cut elsewhere after this, and rightly be read again.
+    const files = this.#filesWithFacts().filter(
+      ({ path, tokens }) => isFor(path) && tokens < MOST_TOKENS_TO_EDIT,
+    );
     return commitWith(this.folder, this.head, this.#edited(files.slice(0, 150), edit));
   }
 
