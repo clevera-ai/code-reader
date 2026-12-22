@@ -78,7 +78,8 @@ async function askUntilAnswered(address: string, token: string | null): Promise<
 async function ask(address: string, token: string | null): Promise<Response | null> {
   const headers: Record<string, string> = { "user-agent": "clevera-code-reader" };
   if (token !== null) {
-    headers.authorization = `Bearer ${token}`;
+    // Without a token GitHub still answers for public repositories; `dev/github.ts` uses that.
+    if (token !== "") headers.authorization = `Bearer ${token}`;
     headers.accept = "application/vnd.github+json";
     headers["x-github-api-version"] = "2022-11-28";
   }
