@@ -229,9 +229,15 @@ function blocksIn(text: string, name: string): string[] {
   return [...text.matchAll(pattern)].map(([, , inside]) => inside);
 }
 
-/** Between quotes or tags, as `sentencesIn` finds it. */
-const isThere = (text: string, sentence: string): boolean =>
-  [`"${sentence}`, `'${sentence}`, `>${sentence}`].some((form) => sentence !== "" && text.includes(form));
+/** The whole sentence between quotes or tags, as `sentencesIn` finds it. */
+function isThere(text: string, sentence: string): boolean {
+  if (sentence === "") return false;
+  for (let at = text.indexOf(sentence); at >= 0; at = text.indexOf(sentence, at + 1)) {
+    const after = text.slice(at + sentence.length, at + sentence.length + 2);
+    if (/["'>]/.test(text[at - 1] ?? "") && /^[.!?]?["'<]/.test(after)) return true;
+  }
+  return false;
+}
 
 const filesIn = (texts: string[]): string[] => texts.flatMap((text) => blocksIn(text, "file"));
 

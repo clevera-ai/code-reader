@@ -17,7 +17,6 @@ import { forEachTogether, groupsOf } from "./together.ts";
 
 const TIMES_AT_HOME = 2;
 const TIMES_ELSEWHERE = 1;
-const MOST_ROUNDS = 6;
 const GUESSED_PLACES = 2;
 /** Of the changes that are shown with the facts they may touch. */
 const MOST_CHANGE_CHARACTERS = 80_000;
@@ -81,17 +80,27 @@ export async function settleDoubts(reading: Reading): Promise<void> {
   const open = openFacts(reading);
   const guesses = await likelyPlaces(reading, open);
   for (const [id, units] of guesses.units) reading.guesses.set(id, units);
-  for (let round = 1; round <= MOST_ROUNDS; round++) {
+  // Every round asks for each fact in one more place, so this ends. A fact that got no answer is left for the next run.
+  const unanswered = new Set<string>();
+  for (;;) {
     const byUnit = new Map<string, string[]>();
     for (const id of open) {
-      const place = reading.told.has(id) ? undefined : nextPlace(reading, id);
+      const place = reading.told.has(id) || unanswered.has(id) ? undefined : nextPlace(reading, id);
       if (place) add(byUnit, place, id);
     }
     if (byUnit.size === 0) break;
-    await forEachTogether([...byUnit], async ([unit, ids]) => void (await lookAt(reading, unit, ids)));
+    await forEachTogether([...byUnit], async ([unit, ids]) => {
+      const askedBefore = new Map(ids.map((id) => [id, timesAsked(reading, id)]));
+      await lookAt(reading, unit, ids);
+      for (const id of ids) {
+        if (!reading.told.has(id) && timesAsked(reading, id) === askedBefore.get(id)) unanswered.add(id);
+      }
+    });
   }
   unskipLikelyPlaces(reading, open, guesses.skipped);
 }
+
+const timesAsked = (reading: Reading, id: string): number => reading.doubts.get(id)?.asked.length ?? 0;
 
 /** Where to ask next for a fact in doubt; undefined when it was asked for everywhere. */
 function nextPlace(reading: Reading, id: string): string | undefined {
