@@ -3,7 +3,7 @@
  * check facts about it, and sends Clevera those facts. `docs/HOW-IT-WORKS.md` walks through the files in this order.
  */
 import { CommitGone, ReaderError } from "./errors.ts";
-import { readCommit } from "./fetch/snapshot.ts";
+import { type ArchiveSource, readCommit } from "./fetch/snapshot.ts";
 import { Heartbeat } from "./heartbeat.ts";
 import { lockReading, openReading } from "./notes/checkpoint.ts";
 import { openNotes } from "./notes/notes.ts";
@@ -47,17 +47,17 @@ async function read(settings: Settings): Promise<void> {
   let budget = new Budget(job.caps.first);
   let reading: Reading | null = null;
   let treeId = "";
-  let isOver = false;
-  let sending: Promise<unknown> = Promise.resolve();
+  /** The call that ends the reading in Clevera, once it is on its way: there is only one, and whoever comes later waits for it. */
+  let ending: Promise<unknown> | null = null;
   const lock = () => (reading ? lockReading(reading, treeId) : null);
   giveUp = async (code) => {
-    // A result that is on its way decides how the reading ends.
-    if (isOver) return void (await sending);
-    isOver = true;
-    await clevera.failed(code, budget.spent, lock());
+    ending ??= clevera.failed(code, budget.spent, lock());
+    await ending;
   };
   const heartbeat = new Heartbeat({
-    ...{ clevera, progress, lock },
+    clevera,
+    progress,
+    lock,
     spent: () => budget.spent,
     keepKeysFresh: () => keys.keepFresh(),
     onStopped: async (message) => {
@@ -81,14 +81,21 @@ async function read(settings: Settings): Promise<void> {
     if (job.notes && !notes) say("The last commit that was read is gone, so everything is read again.");
     const kind = notes ? job.kind : "first";
     if (kind === "update") budget = new Budget(job.caps.update);
-    const oldCode = notes && notes.commit !== commit ? await oldCodeOf(notes.commit) : null;
+    const oldCode = notes && notes.commit !== commit ? await oldCodeOf(archive, notes.commit) : null;
 
     // 4. Read, and check what was read.
     const access = { keys, budget, limits, log: () => undefined };
     const reader = new OpenAI(access);
     const checker = new Checker(access);
     const start = await startReading({
-      ...{ snapshot, limits, reader, checker, notes, saved, oldCode, known: job.facts },
+      snapshot,
+      limits,
+      reader,
+      checker,
+      notes,
+      saved,
+      oldCode,
+      known: job.facts,
       onProgress: (stage, done, total) => progress.set(stage, done, total),
     });
     reading = start.reading;
@@ -98,16 +105,19 @@ async function read(settings: Settings): Promise<void> {
     // 5. Only facts that pass the safety check leave, with the counts and the locked notes.
     const models = [reader.used ? READER_MODEL : "", checker.used ? CHECKER_MODEL : ""].filter(Boolean);
     const result = await makeResult(reading, {
-      ...{ kind, resumed: start.resumed, treeId, startedAt, models },
+      kind,
+      resumed: start.resumed,
+      treeId,
+      startedAt,
+      models,
       usd: budget.spent,
       secretsFoundLate: reader.secretsHidden,
     });
     heartbeat.stop();
-    isOver = true;
-    const answer = clevera.result(result);
-    sending = answer;
-    const { url } = await answer.catch((error: unknown) => {
-      isOver = false;
+    const sending = clevera.result(result);
+    ending = sending;
+    const { url } = await sending.catch((error: unknown) => {
+      ending = null;
       throw error;
     });
     const lines = resultText(result, limits.cause);
@@ -116,20 +126,21 @@ async function read(settings: Settings): Promise<void> {
     summarize(
       `### Clevera read this commit\n\n${lines.join("\n\n")}\n\n[Review the facts in Clevera](${url})\n\n${skippedText(reading.plan)}`,
     );
-
-    async function oldCodeOf(old: string): Promise<Snapshot | null> {
-      try {
-        return await readCommit(archive, old);
-      } catch (error) {
-        if (!(error instanceof CommitGone) && !(error instanceof ReaderError)) throw error;
-        say(
-          "The code of the last commit could not be had. Changed files are found by their hashes and read in full.",
-        );
-        return null;
-      }
-    }
   } finally {
     heartbeat.stop();
+  }
+}
+
+/** The code as it was at the last reading. Null when GitHub doesn't hand it over; the notes alone are enough then. */
+async function oldCodeOf(archive: ArchiveSource, commit: string): Promise<Snapshot | null> {
+  try {
+    return await readCommit(archive, commit);
+  } catch (error) {
+    if (!(error instanceof CommitGone) && !(error instanceof ReaderError)) throw error;
+    say(
+      "The code of the last commit could not be had. Changed files are found by their hashes and read in full.",
+    );
+    return null;
   }
 }
 
@@ -170,24 +181,35 @@ async function endNow(code: string, exitCode: number): Promise<never> {
 
 async function explain(error: unknown): Promise<void> {
   // Our own words and a code only: the text of an error could quote source code.
-  const code = error instanceof ReaderError || error instanceof Refused ? error.code : "internal";
+  const code = codeOf(error);
   const text = error instanceof Refused ? error.message : ERRORS[code as keyof typeof ERRORS];
   sayError(code, text);
   if (code === "internal" && error instanceof Error) say(placesIn(error));
   summarize(`### Clevera could not finish\n\n${text} (\`${code}\`)`);
   process.exitCode = 1;
-  await giveUp(error instanceof ReaderError ? code : "internal").catch(() => undefined);
+  await giveUp(error instanceof Refused ? "internal" : code).catch(() => undefined);
+}
+
+function codeOf(error: unknown): string {
+  if (error instanceof ReaderError || error instanceof Refused) return error.code;
+  // An older commit may be gone. When it is the one to read, GitHub says so too if the run may not see the repository.
+  return error instanceof CommitGone ? "fetch_refused" : "internal";
 }
 
 /** Where in this reader it went wrong, without the error's own words. */
 const placesIn = (error: Error): string =>
   (error.stack ?? "")
+    .replace(error.message, "")
     .split("\n")
     .filter((line) => line.trimStart().startsWith("at "))
     .join("\n");
 
 // GitHub sends these when someone cancels the run, or its time limit is near. There are some seconds to save the work.
 for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => void endNow("stopped", 1));
+// An error nobody waited for. Node would print its words, which could quote source code.
+for (const event of ["uncaughtException", "unhandledRejection"] as const) {
+  process.on(event, (error: unknown) => void explain(error).finally(() => process.exit(1)));
+}
 
 try {
   const settings = readSettings(process.env);

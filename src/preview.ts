@@ -15,7 +15,8 @@ export async function preview(settings: Settings): Promise<void> {
   const leftOut = new Map<string, number>();
   for (const { reason } of snapshot.leftOut) leftOut.set(reason, (leftOut.get(reason) ?? 0) + 1);
   const total = countFiles([...files, ...snapshot.leftOut.map(({ path }) => path)]);
-  for (const file of files) say(file);
+  // Never at the start of a line: GitHub would take a file called `::error::…` for a command.
+  for (const file of files) say(`- ${file}`);
   say(`${files.length} of ${total} files would be read. Nothing was sent anywhere.`);
   summarize(previewText(files, total, leftOut, snapshot.secretsHidden));
 }

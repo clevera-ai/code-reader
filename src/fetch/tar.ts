@@ -37,6 +37,7 @@ export async function* entriesOf(stream: AsyncIterable<Buffer>): AsyncGenerator<
 
     const type = textAt(header, 156, 1) || "0";
     const size = longSize ?? numberAt(header, 124, 12);
+    if (!Number.isSafeInteger(size) || size < 0) throw new BrokenArchive();
     const paddedSize = Math.ceil(size / BLOCK) * BLOCK;
 
     // `x` and `L` hold a name or size too long for the header of the entry after them; `g` holds a comment.
