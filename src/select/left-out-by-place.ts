@@ -27,7 +27,6 @@ const RULES: FolderRule[] = [
       "mocks",
       "stubs",
       "factories",
-      "integration",
       "stories",
       "bench",
       "benchmarks",

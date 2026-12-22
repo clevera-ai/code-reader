@@ -91,7 +91,7 @@ export const RULES: Rule[] = [
   {
     reason: "test",
     because: "named as a test by the conventions of its language",
-    path: /(?:[._-](?:test|tests|spec|specs|e2e|cy|stories|story)\.(?:[cm]?[jt]sx?|vue|svelte|dart|php|rb|py|ex|exs|clj|snap)|_test\.(?:go|py|rb|exs?|dart|cc|cpp)|(?:^|\/)(?:test_[^/]+|conftest)\.py|[a-z0-9_](?:Test|Tests|TestCase|IT|Spec)\.(?:java|kt|kts|groovy|scala|cs|swift|php|vb|fs|m|mm))$/,
+    path: /(?:[._-](?:test|tests|spec|specs|e2e|cy|stories|story)\.(?:[cm]?[jt]sx?|vue|svelte|dart|php|rb|py|ex|exs|clj|snap)|_test\.(?:go|py|rb|exs?|dart|cc|cpp)|(?:^|\/)(?:test_[^/]+|conftest)\.py|[a-z0-9_](?:Test|Tests|TestCase|IT)\.(?:java|kt|kts|groovy|scala|cs|swift|php|vb|fs|m|mm)|[a-z0-9_]Spec\.(?:groovy|scala))$/,
   },
   {
     reason: "test",
@@ -132,7 +132,7 @@ export const RULES: Rule[] = [
       next.config.* nuxt.config.* svelte.config.* astro.config.* drizzle.config.* knip.* tslint.json phpunit*.xml phpcs.xml* psalm.xml
       phpstan*.neon pom.xml build.xml cargo.toml pyproject.toml setup.py setup.cfg tox.ini mypy.ini pytest.ini pipfile
       pubspec.yaml analysis_options.yaml package.swift go.mod go.work mix.exs global.json nuget.config directory.build.*
-      proguard*.pro checkstyle*.xml detekt*.yml swiftlint.yml crowdin.yml codecov.yml mkdocs.yml pnpm-workspace.yaml manifest.in
+      proguard*.pro checkstyle*.xml detekt*.yml detekt*.xml swiftlint.yml crowdin.yml codecov.yml mkdocs.yml pnpm-workspace.yaml manifest.in
     `),
   },
   {
@@ -144,11 +144,9 @@ export const RULES: Rule[] = [
   },
   {
     reason: "documentation",
-    because: "notices with a fixed name",
-    path: named(`
-      readme* license* licence* copying* notice* authors* contributors* maintainers* changelog* changes* history news security* codeowners
-      agents claude gemini version todo
-    `),
+    because:
+      "notices without an extension; `SecuritySettings.php` or `changelog_page.dart` is a screen like any other",
+    path: /(?:^|\/)(?:readme|licen[sc]e|copying|notice|authors|contributors|maintainers|changelog|changes|history|news|security|codeowners|version|todo)[^./]*$/i,
   },
   {
     reason: "binary",

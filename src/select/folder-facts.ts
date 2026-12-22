@@ -134,6 +134,10 @@ export function namedFoldersAbove(path: string, names: { has(name: string): bool
   return found;
 }
 
+/** The screens and menus of an Android app are XML as well, but no settings. */
+const ANDROID_SCREEN = /\/res\/(?:layout|menu|navigation|xml)[\w-]*\//;
+
 export function isSettings(path: string): boolean {
+  if (ANDROID_SCREEN.test(path)) return false;
   return languageOf(path)?.kind === "settings";
 }
