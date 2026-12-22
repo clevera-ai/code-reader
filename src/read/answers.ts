@@ -94,6 +94,11 @@ export const ADDED_REVIEW = object({
   fix: list(object({ ref: text, fact: FACT })),
 });
 
+export interface WeighedAnswer {
+  keep_old: string[];
+}
+export const WEIGHED = object({ keep_old: list(text) });
+
 export interface JoinedAnswer {
   covered: { ref: string; by: string }[];
   join: { refs: string[]; fact: WrittenFact }[];

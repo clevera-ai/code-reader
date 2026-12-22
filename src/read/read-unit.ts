@@ -5,7 +5,7 @@
 import type { NotedUnit } from "../types.ts";
 import type { WrittenFact } from "./answers.ts";
 import { compareWithCode, type Judged, writeFacts } from "./compare.ts";
-import { isSameButPlace, newFactId, reworded, tidyFact, tidyWhy } from "./fact-text.ts";
+import { isSameToReaders, newFactId, reworded, tidyFact, tidyWhy } from "./fact-text.ts";
 import { currentText, doubt, plainFact, type Reading, tell, type ToldFact } from "./reading.ts";
 import { inPartsThatFit, type Part, partsOf } from "./parts.ts";
 import { reviewNewFacts } from "./review-new.ts";
@@ -99,7 +99,7 @@ function recordPresent(
     also: before?.also ?? reading.homes.get(id)?.also ?? [],
   };
   const why = tidyWhy(judged.why);
-  if (!now || isSameButPlace(text, now)) {
+  if (!now || isSameToReaders(text, now)) {
     if (before) before.checked = true;
     else tell(reading, { id, fact: text, change: "same", why: "", ...evidence });
     return;

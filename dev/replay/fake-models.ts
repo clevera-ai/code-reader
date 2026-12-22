@@ -136,6 +136,8 @@ export class FakeModels {
         return this.#added(texts, ask);
       case "added_review":
         return { drop: [], fix: [] };
+      case "weigh":
+        return { keep_old: [] };
       case "join":
         return { covered: [], join: [] };
       case "match":
@@ -174,7 +176,7 @@ export class FakeModels {
         return verdict("meaning", "The text is another one now.", line, [changed]);
       }
       const untouched = lineWith(text, sentence);
-      if (this.#random() < HABIT && change !== "" && !change.includes(untouched)) {
+      if (this.#random() < HABIT && change !== "" && !change.includes(sentence)) {
         return verdict("meaning", "Before says less; after says more.", untouched, [changed]);
       }
       if (this.#random() < HABIT) return verdict("wording", "Said more clearly.", "", [changed]);

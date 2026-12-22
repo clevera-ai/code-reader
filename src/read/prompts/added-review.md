@@ -12,7 +12,7 @@ These facts were known before:
 
 Check each new one against the code line by line, and return only the corrections, naming facts as above (f1, f2…):
 
-- drop: what was already so before the change, what a known fact says already, what is wrong, what no help article would say, and what repeats another new one.
-- fix: what is inexact or incomplete. Put the whole corrected fact in "fact".
+- drop: what was already so before the change, even if no known fact says it and one of its lines was edited, what a known fact says already, what is wrong, what no help article would say, and what repeats another new one.
+- fix: what is inexact or incomplete, or mixes the news with what was so before: keep the news. The fact must make sense to someone who reads nothing else. Put the whole corrected fact in "fact".
 
 Add nothing. Empty lists mean the facts are right.

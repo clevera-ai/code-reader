@@ -91,9 +91,13 @@ export function isSameText(one: Fact, other: Fact): boolean {
   return comparable(one) === comparable(other) && prose(one) === prose(other);
 }
 
-/** The same but for where it is filed. A screen with a new name makes no fact about it wrong; steps that name it do change. */
-export function isSameButPlace(one: Fact, other: Fact): boolean {
-  return isSameText(one, { ...other, area: one.area, screen: one.screen, route: one.route });
+/**
+ * The same but for what no reader of the fact sees: where it is filed, and what a feature that is there depends on. A screen
+ * with a new name makes no fact about it wrong; steps that name it do change.
+ */
+export function isSameToReaders(one: Fact, other: Fact): boolean {
+  const { area, screen, route, gate } = one;
+  return isSameText(one, { ...other, area, screen, route, gate });
 }
 
 /**

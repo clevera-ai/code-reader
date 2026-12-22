@@ -11,6 +11,7 @@ import { lookAtTouchedFacts, settleDoubts } from "./look-again.ts";
 import { matchNewFacts } from "./match-new.ts";
 import { readUnits } from "./read-units.ts";
 import type { Reading } from "./reading.ts";
+import { weighChanges } from "./weigh-changes.ts";
 
 /** Of the money, for everything after the reading itself. */
 const SHARE_FOR_CHECKING = 0.2;
@@ -24,6 +25,9 @@ export async function readCode(reading: Reading, budget: Budget): Promise<void> 
   // What a change elsewhere did to facts whose own code is the same.
   await findEffects(reading);
   await lookAtTouchedFacts(reading);
+
+  // Changes that are worth a person's time.
+  await weighChanges(reading);
 
   // News that several files show in parts.
   await joinNews(reading);

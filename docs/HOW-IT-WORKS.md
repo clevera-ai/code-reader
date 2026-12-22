@@ -56,6 +56,7 @@ When a unit was read before and GitHub still has the old code, only the change i
 
 - **Known facts that rest on a changed file** are judged with the difference in view. A fact counts as changed only when the model can name the changed line that made it wrong. Anything else it might say about the fact is ignored, and your approval stays.
 - **New facts** are asked for once for the whole change, and each needs the changed line that brought it ([`news.ts`](../src/read/news.ts)). What was in the code all along is not reported as news.
+- **Changed facts are weighed** once more, by the old and the new text alone ([`weigh-changes.ts`](../src/read/weigh-changes.ts)). When the old one serves a customer just as well, it stays.
 - News that several files show in parts becomes one fact ([`join-news.ts`](../src/read/join-news.ts)).
 
 A unit is recorded when all of it is done. One that fails halfway leaves nothing behind and waits for another try.
