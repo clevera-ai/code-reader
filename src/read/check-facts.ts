@@ -1,0 +1,139 @@
+/**
+ * A second, stronger model checks new and changed facts, area by area: contradictions, gaps, internal details. It sees
+ * facts and never the code; its questions go back to the reader, who has the code. What it could not check stays marked, is
+ * counted in the receipt, and is checked in the next run.
+ */
+import { ModelError } from "../outbound/model-error.ts";
+import type { Fact } from "../types.ts";
+import { CHECK, type CheckAnswer } from "./answers.ts";
+import { newFactId, tidyFact } from "./fact-text.ts";
+import { lookAt } from "./look-again.ts";
+import { factLine, fenced, promptFrom, shortNames } from "./prompt.ts";
+import { currentText, plainFact, type Reading, tell } from "./reading.ts";
+import { forEachTogether } from "./together.ts";
+
+const FACTS_AT_ONCE = 150;
+const SMALL_AREA = 25;
+/** Of the same area, so that a contradiction with what is known shows. */
+const MOST_OTHERS = 80;
+
+interface Part {
+  area: string;
+  ids: string[];
+}
+
+export async function checkNewAndChanged(reading: Reading): Promise<void> {
+  for (const id of reading.unchecked) {
+    const known = reading.known.get(id);
+    const home = reading.homes.get(id);
+    if (known && home && !reading.told.has(id) && !reading.doubts.has(id)) {
+      tell(reading, { id, fact: plainFact(known), change: "same", why: "", ...home, checked: false });
+    }
+  }
+  const parts = partsToCheck(reading);
+  let done = 0;
+  reading.onProgress("checking", done, parts.length);
+  await forEachTogether(parts, async (part) => {
+    await checkPart(reading, part);
+    reading.onProgress("checking", ++done, parts.length);
+  });
+}
+
+/** Small areas go together, large ones in parts. */
+function partsToCheck(reading: Reading): Part[] {
+  const byArea = new Map<string, string[]>();
+  for (const { id, fact, checked } of reading.told.values()) {
+    if (!checked) byArea.set(fact.area, [...(byArea.get(fact.area) ?? []), id]);
+  }
+  const parts: Part[] = [];
+  let small: Part = { area: "", ids: [] };
+  for (const [area, ids] of byArea) {
+    if (ids.length >= SMALL_AREA || byArea.size === 1) {
+      for (let start = 0; start < ids.length; start += FACTS_AT_ONCE) {
+        parts.push({ area, ids: ids.slice(start, start + FACTS_AT_ONCE) });
+      }
+      continue;
+    }
+    small = { area: small.area === "" ? area : `${small.area}, ${area}`, ids: [...small.ids, ...ids] };
+    if (small.ids.length >= FACTS_AT_ONCE - SMALL_AREA) {
+      parts.push(small);
+      small = { area: "", ids: [] };
+    }
+  }
+  return small.ids.length > 0 ? [...parts, small] : parts;
+}
+
+async function checkPart(reading: Reading, part: Part): Promise<void> {
+  const names = shortNames(part.ids);
+  let answer: CheckAnswer;
+  try {
+    answer = await reading.checker.ask<CheckAnswer>({
+      name: "check",
+      rules: promptFrom("checker"),
+      ask: promptFrom("check", {
+        area: fenced("area", part.area),
+        facts: fenced(
+          "facts",
+          part.ids.map((id) => factLine(names.refOf(id), currentText(reading, id)!)).join("\n"),
+        ),
+        others: othersText(reading, part),
+      }),
+      answer: CHECK,
+      effort: "medium",
+    });
+  } catch (error) {
+    // Not lost: the facts keep `checked: false`, which the receipt counts and the notes remember.
+    if (error instanceof ModelError) return;
+    throw error;
+  }
+  dropNew(reading, answer, names.idOf);
+  for (const { fact, from } of answer.tasks) addTask(reading, fact, from.map(names.idOf));
+  const questions = new Map<string, { id: string; question: string }[]>();
+  for (const { ref, question } of answer.ask) {
+    const id = names.idOf(ref);
+    const unit = id === undefined ? undefined : reading.told.get(id)?.unit;
+    if (id !== undefined && unit) questions.set(unit, [...(questions.get(unit) ?? []), { id, question }]);
+  }
+  const unanswered = new Set<string>();
+  for (const [unit, asked] of questions) {
+    const ids = [...new Set(asked.map(({ id }) => id))];
+    if (!(await lookAt(reading, unit, ids, asked))) for (const id of ids) unanswered.add(id);
+  }
+  for (const id of part.ids) {
+    const told = reading.told.get(id);
+    if (told && !unanswered.has(id)) told.checked = true;
+  }
+}
+
+/** Known facts are never dropped on the word of someone who doesn't see the code. */
+function dropNew(reading: Reading, answer: CheckAnswer, idOf: (ref: string) => string | undefined): void {
+  for (const { ref } of answer.drop) {
+    const id = idOf(ref);
+    if (id !== undefined && reading.told.get(id)?.change === "new") reading.told.delete(id);
+  }
+}
+
+/** A task across screens rests on everything the facts it was made from rest on. */
+function addTask(reading: Reading, written: Fact, from: (string | undefined)[]): void {
+  const sources = from
+    .map((id) => (id === undefined ? undefined : reading.told.get(id)))
+    .filter((told) => !!told);
+  const fact = tidyFact({ ...written, kind: "task" });
+  if (!fact || sources.length === 0) return;
+  const [{ unit }] = sources;
+  const files = [...new Set(sources.flatMap((told) => told.files))].slice(0, 12);
+  const also = [...new Set(sources.map((told) => told.unit))].filter((other) => other !== unit);
+  tell(reading, { id: newFactId(), fact, change: "new", why: "", unit, files, also, checked: true });
+}
+
+function othersText(reading: Reading, part: Part): string {
+  const shown = new Set(part.ids);
+  const areas = new Set(part.ids.map((id) => currentText(reading, id)!.area));
+  const others: string[] = [];
+  for (const [id, fact] of reading.known) {
+    if (others.length >= MOST_OTHERS) break;
+    if (!shown.has(id) && !reading.told.has(id) && areas.has(fact.area)) others.push(`- ${fact.statement}`);
+  }
+  if (others.length === 0) return "";
+  return `\nThese are known already and only there for comparison:\n\n${fenced("facts", others.join("\n"))}\n`;
+}

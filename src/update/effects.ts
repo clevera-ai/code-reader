@@ -1,0 +1,109 @@
+/**
+ * A change in one file can make facts from other files wrong: a menu item that dozens of facts mention gets a new name, a
+ * limit is raised in a settings file. This finds those facts. Words pick the candidates, the reader says which of them the
+ * change may touch, and those are looked at again next to their own code.
+ */
+import { EFFECTS, type EffectsAnswer } from "../read/answers.ts";
+import { LikenessIndex, wordsOf, wordsOfFact } from "../read/likeness.ts";
+import { factLine, fenced, promptFrom, shortNames } from "../read/prompt.ts";
+import { succeeds } from "../read/read-units.ts";
+import { plainFact, type Reading } from "../read/reading.ts";
+import { forEachTogether, groupsOf } from "../read/together.ts";
+import type { KnownFact } from "../types.ts";
+import { changedText } from "./diffs.ts";
+
+const MOST_PIECE_CHARACTERS = 30_000;
+const FACTS_AT_ONCE = 80;
+const LIKE_PER_PIECE = 25;
+/** The share of a fact's words that must be in the change. */
+const LEAST_LIKENESS = 0.3;
+/** Enough when the change also removes a number the fact states. */
+const LEAST_LIKENESS_WITH_NUMBER = 0.1;
+const SHORTEST_LABEL = 3;
+
+interface Suspicion {
+  change: string;
+  facts: KnownFact[];
+}
+
+export async function findEffects(reading: Reading): Promise<void> {
+  const facts = [...reading.known.values()].filter((fact) => {
+    const home = reading.homes.get(fact.id);
+    return home && reading.units.get(home.unit)?.state === "read" && !reading.told.has(fact.id);
+  });
+  if (facts.length === 0 || reading.diffs.size === 0) return;
+  const index = new LikenessIndex(facts, wordsOfFact);
+  const suspicions: Suspicion[] = [];
+  for (const diff of reading.diffs.values()) {
+    for (const change of piecesOf(diff)) {
+      const touched = candidates(facts, index, change);
+      for (const group of groupsOf(touched, () => 1, FACTS_AT_ONCE))
+        suspicions.push({ change, facts: group });
+    }
+  }
+  await forEachTogether(suspicions, async (suspicion) => {
+    const isAnswered = await succeeds(reading, () => ask(reading, suspicion));
+    // Without an answer every candidate is looked at, now or in the next run.
+    if (!isAnswered) for (const { id } of suspicion.facts) remember(reading, id, suspicion.change);
+  });
+}
+
+/** A long diff goes in several questions; no line of it is left out. */
+export function piecesOf(diff: string): string[] {
+  if (diff.length <= MOST_PIECE_CHARACTERS) return [diff];
+  const lines = diff.split("\n").flatMap((line) => {
+    const count = Math.ceil(line.length / MOST_PIECE_CHARACTERS) || 1;
+    return Array.from({ length: count }, (_, part) =>
+      line.slice(part * MOST_PIECE_CHARACTERS, (part + 1) * MOST_PIECE_CHARACTERS),
+    );
+  });
+  return groupsOf(lines, (line) => line.length + 1, MOST_PIECE_CHARACTERS).map((group) => group.join("\n"));
+}
+
+function candidates(facts: KnownFact[], index: LikenessIndex<KnownFact>, change: string): KnownFact[] {
+  const lines = change.split("\n");
+  const removed = changedText(lines.filter((line) => line.startsWith("-")).join("\n"));
+  const added = changedText(lines.filter((line) => line.startsWith("+")).join("\n"));
+  // Lines that were only added make new facts, but no old fact wrong.
+  if (removed.trim() === "") return [];
+  const isGone = (text: string) => removed.includes(text) && !added.includes(text);
+  const found = new Set<KnownFact>();
+  for (const fact of facts) {
+    const names = [fact.area, fact.screen, ...fact.labels].filter((name) => name.length >= SHORTEST_LABEL);
+    if (names.some(isGone)) found.add(fact);
+  }
+  const words = wordsOf(removed);
+  const isRemovedNumber = (word: string) =>
+    /^\p{N}+$/u.test(word) && words.has(word) && !wordsOf(added).has(word);
+  const like = index.like(words, LIKE_PER_PIECE * 4, LEAST_LIKENESS_WITH_NUMBER, "item");
+  let count = 0;
+  for (const { item, score } of like) {
+    if (count === LIKE_PER_PIECE) break;
+    if (score < LEAST_LIKENESS && ![...wordsOfFact(item)].some(isRemovedNumber)) continue;
+    found.add(item);
+    count++;
+  }
+  return [...found];
+}
+
+async function ask(reading: Reading, { change, facts }: Suspicion): Promise<void> {
+  const names = shortNames(facts.map(({ id }) => id));
+  const answer = await reading.reader.ask<EffectsAnswer>({
+    name: "effects",
+    rules: promptFrom("reader"),
+    ask: promptFrom("effects", {
+      changes: fenced("change", change),
+      facts: fenced("facts", facts.map((fact) => factLine(names.refOf(fact.id), plainFact(fact))).join("\n")),
+    }),
+    answer: EFFECTS,
+    effort: "medium",
+  });
+  for (const ref of answer.facts) {
+    const id = names.idOf(ref);
+    if (id !== undefined) remember(reading, id, change);
+  }
+}
+
+function remember(reading: Reading, id: string, change: string): void {
+  reading.lookAgain.set(id, [...(reading.lookAgain.get(id) ?? []), change]);
+}

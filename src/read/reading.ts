@@ -1,0 +1,93 @@
+/**
+ * What a run knows while it reads: the code, the facts Clevera has, and what this reading says about each of them so far.
+ * Every step in `read/` takes this and fills it in further. `notes/checkpoint.ts` saves it on the way.
+ */
+import type { Checker } from "../outbound/anthropic.ts";
+import type { OpenAI } from "../outbound/openai.ts";
+import type { RunLimits } from "../run-limits.ts";
+import type { Evidence, Fact, KnownFact, NotedUnit, ReadingPlan, Snapshot } from "../types.ts";
+
+/** What this reading says about one fact, known or new. */
+export interface ToldFact extends Evidence {
+  id: string;
+  fact: Fact;
+  change: "new" | "same" | "wording" | "meaning";
+  why: string;
+  also: string[];
+  /** New facts only: it was compared with all other facts, so it isn't one of them in other words. */
+  compared: boolean;
+  /** New facts only: its area has a name the other facts use too. */
+  placed: boolean;
+  /** The second model looked at it, or it says what it said before. */
+  checked: boolean;
+}
+
+/** A known fact that the code looked at so far doesn't show. Not yet "absent": the code may have moved. */
+export interface Doubt {
+  why: string;
+  /** Units that were read and don't show it. The same unit twice when it was asked twice. */
+  asked: string[];
+}
+
+export interface Reading {
+  readonly snapshot: Snapshot;
+  readonly limits: RunLimits;
+  readonly reader: OpenAI;
+  readonly checker: Checker;
+  plan: ReadingPlan;
+  plannedFiles: number;
+  /** In reading order. Those that are "waiting" are what is left to do. */
+  readonly units: Map<string, NotedUnit>;
+  readonly known: ReadonlyMap<string, KnownFact>;
+  /** Where known facts were found, in this commit's units and paths. Facts without an entry have no known place. */
+  readonly homes: Map<string, Evidence>;
+  readonly gone: Map<string, KnownFact & Evidence>;
+  readonly told: Map<string, ToldFact>;
+  readonly doubts: Map<string, Doubt>;
+  /** Known facts to look at again although their own unit didn't change, with the changes elsewhere that may touch them. */
+  readonly lookAgain: Map<string, string[]>;
+  /** For known facts without a home: the units whose text is most like them, best first. */
+  readonly guesses: Map<string, string[]>;
+  /** Known facts the second model didn't check in an earlier run. */
+  readonly unchecked: Set<string>;
+  /** What changed in each file since the last finished reading, as a diff; only when the earlier code could be had. */
+  readonly diffs: Map<string, string>;
+  /** Reports how far a stage is; may save a checkpoint. */
+  onProgress(stage: "choosing" | "reading" | "checking", done: number, total: number): void;
+}
+
+/** The unit id under which the files every question comes with are read themselves. */
+export const SHARED_UNIT = "shared";
+
+export function waitingUnits(reading: Reading): NotedUnit[] {
+  return [...reading.units.values()].filter((unit) => unit.state === "waiting");
+}
+
+/** The current text of a fact, known or new. */
+export function currentText(reading: Reading, id: string): Fact | undefined {
+  return reading.told.get(id)?.fact ?? reading.known.get(id);
+}
+
+/** Says something about a known fact, and ends any doubt about it. */
+export function tell(
+  reading: Reading,
+  told: Omit<ToldFact, "also" | "compared" | "placed" | "checked"> & Partial<ToldFact>,
+): void {
+  const isNew = told.change === "new";
+  const needsCheck = isNew || told.change === "meaning" || reading.unchecked.has(told.id);
+  reading.told.set(told.id, { also: [], compared: !isNew, placed: !isNew, checked: !needsCheck, ...told });
+  reading.doubts.delete(told.id);
+  reading.lookAgain.delete(told.id);
+}
+
+export function doubt(reading: Reading, id: string, unit: string, why: string): void {
+  const before = reading.doubts.get(id);
+  reading.doubts.set(id, { why: before?.why || why, asked: [...(before?.asked ?? []), unit] });
+}
+
+/** Without the unit id fields: only what Clevera gets. */
+export function plainFact(known: Fact & Partial<KnownFact & Evidence>): Fact {
+  const { kind, area, screen, route, statement, steps, labels, values, roles, plans, available, gate } =
+    known;
+  return { kind, area, screen, route, statement, steps, labels, values, roles, plans, available, gate };
+}

@@ -1,0 +1,130 @@
+/**
+ * The shape of every answer a model may give. The providers are asked to keep to it, and `fits` checks that they did: an
+ * answer that doesn't fit is asked again and never used.
+ */
+import type { Fact } from "../types.ts";
+
+export type Schema =
+  | { type: "string"; enum?: readonly string[] }
+  | { type: "boolean" }
+  | { type: "array"; items: Schema }
+  | { type: "object"; additionalProperties: false; required: string[]; properties: Record<string, Schema> };
+
+const text: Schema = { type: "string" };
+const yesOrNo: Schema = { type: "boolean" };
+const list = (items: Schema): Schema => ({ type: "array", items });
+const oneOf = (...values: string[]): Schema => ({ type: "string", enum: values });
+const object = (properties: Record<string, Schema>): Schema => ({
+  type: "object",
+  additionalProperties: false,
+  required: Object.keys(properties),
+  properties,
+});
+
+const FACT = object({
+  kind: oneOf("task", "screen", "action", "field", "limit", "permission", "message", "setting"),
+  area: text,
+  screen: text,
+  route: text,
+  statement: text,
+  steps: list(text),
+  labels: list(text),
+  values: list(object({ name: text, value: text })),
+  roles: list(text),
+  plans: list(text),
+  available: yesOrNo,
+  gate: oneOf("none", "flag", "plan", "role", "unknown"),
+  files: list(text),
+});
+
+/** A fact as a model writes it: with the files it rests on, which stay in the run. */
+export type WrittenFact = Fact & { files: string[] };
+
+/** Known facts go to a model as `f1`, `f2`…; its answers use the same short names. */
+export type Verdict = "same" | "wording" | "meaning" | "absent";
+
+export interface PlanAnswer {
+  product: string;
+  shared: string[];
+  skip: { path: string; reason: string }[];
+  look_inside: string[];
+}
+export const PLAN = object({
+  product: text,
+  shared: list(text),
+  skip: list(object({ path: text, reason: text })),
+  look_inside: list(text),
+});
+
+export interface FactsAnswer {
+  facts: WrittenFact[];
+}
+export const FACTS = object({ facts: list(FACT) });
+
+export interface VerdictsAnswer {
+  known: { ref: string; verdict: Verdict; why: string; now: WrittenFact[] }[];
+  facts: WrittenFact[];
+}
+/** `now` holds one fact when it reads differently now, else nothing. */
+export const VERDICTS = object({
+  known: list(
+    object({ ref: text, verdict: oneOf("same", "wording", "meaning", "absent"), why: text, now: list(FACT) }),
+  ),
+  facts: list(FACT),
+});
+
+export interface ReviewAnswer {
+  drop: { ref: string; why: string }[];
+  fix: { ref: string; fact: WrittenFact }[];
+  add: WrittenFact[];
+}
+export const REVIEW = object({
+  drop: list(object({ ref: text, why: text })),
+  fix: list(object({ ref: text, fact: FACT })),
+  add: list(FACT),
+});
+
+export interface MatchesAnswer {
+  matches: { ref: string; same_as: string; verdict: "same" | "meaning"; why: string }[];
+}
+export const MATCHES = object({
+  matches: list(object({ ref: text, same_as: text, verdict: oneOf("same", "meaning"), why: text })),
+});
+
+export interface AreasAnswer {
+  place: { ref: string; area: string }[];
+}
+export const AREAS = object({ place: list(object({ ref: text, area: text })) });
+
+export interface CheckAnswer {
+  drop: { ref: string; why: string }[];
+  ask: { ref: string; question: string }[];
+  tasks: { fact: WrittenFact; from: string[] }[];
+}
+export const CHECK = object({
+  drop: list(object({ ref: text, why: text })),
+  ask: list(object({ ref: text, question: text })),
+  tasks: list(object({ fact: FACT, from: list(text) })),
+});
+
+export interface EffectsAnswer {
+  facts: string[];
+}
+export const EFFECTS = object({ facts: list(text) });
+
+/** Is this value exactly what the schema asks for? */
+export function fits(schema: Schema, value: unknown): boolean {
+  switch (schema.type) {
+    case "string":
+      return typeof value === "string" && (!schema.enum || schema.enum.includes(value));
+    case "boolean":
+      return typeof value === "boolean";
+    case "array":
+      return Array.isArray(value) && value.every((item) => fits(schema.items, item));
+    case "object": {
+      if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+      const fields = value as Record<string, unknown>;
+      return schema.required.every((name) => fits(schema.properties[name], fields[name]));
+    }
+  }
+}
