@@ -13,9 +13,10 @@ const AUTHOR = {
   GIT_COMMITTER_EMAIL: "replay@example.com",
 };
 
-/** A repository in `folder` with everything the clone has, and nothing checked out. */
+/** A repository in a new `folder` with everything the clone has, and nothing checked out. */
 export function borrow(clone: string, folder: string): void {
-  rmSync(folder, { recursive: true, force: true });
+  // Nothing of yours is ever deleted or mixed with a replay.
+  if (existsSync(folder)) throw new Error(`${folder} exists already; name a folder that doesn't`);
   mkdirSync(folder, { recursive: true });
   execFileSync("git", ["init", "--quiet", folder]);
   const from = resolve(clone, ".git");
