@@ -1,0 +1,61 @@
+# The workflow a repository calls: `uses: clevera-ai/code-reader/.github/workflows/read.yml@v1`.
+# It never checks out, installs, builds or runs anything from the calling repository.
+name: Read code for Clevera
+
+on:
+  workflow_call:
+    inputs:
+      source:
+        description: Names this repository in Clevera. Not a secret; it works from this repository only.
+        type: string
+        required: true
+      preview:
+        description: List the files that would be read, then stop. Contacts neither Clevera nor an AI provider.
+        type: boolean
+        default: false
+      server:
+        type: string
+        default: https://app.clevera.ai
+      runner:
+        description: Your own runner's label. Needs your own AI keys.
+        type: string
+        default: ubuntu-24.04
+    secrets:
+      openai-api-key:
+        required: false
+      anthropic-api-key:
+        required: false
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: clevera-code-reader
+  cancel-in-progress: false
+
+jobs:
+  read:
+    name: Read
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 120
+    steps:
+      # This repository, at exactly the version that was called.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund --silent
+      - run: node main.mjs
+        env:
+          CLEVERA_SOURCE: ${{ inputs.source }}
+          CLEVERA_SERVER: ${{ inputs.server }}
+          CLEVERA_PREVIEW: ${{ inputs.preview }}
+          OPENAI_API_KEY: ${{ secrets.openai-api-key }}
+          ANTHROPIC_API_KEY: ${{ secrets.anthropic-api-key }}
+          GITHUB_TOKEN: ${{ github.token }}
