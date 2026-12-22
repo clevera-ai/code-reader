@@ -57,8 +57,11 @@ export interface Receipt {
   secrets_hidden: number;
   facts_blocked: number;
   facts_held: number;
+  /** Units left for the next run. */
   not_read: number;
-  /** True when no part of the product is left for the next run. */
+  /** Facts the second model could not check in this run. */
+  facts_unchecked: number;
+  /** True when every unit was read, every fact settled and every fact checked. */
   complete: boolean;
   resumed: boolean;
   languages: { name: string; files: number; read: boolean }[];
@@ -164,10 +167,36 @@ export interface Unit {
 export interface Notes {
   version: 2;
   commit: string;
-  units: (Unit & { hashes: Record<string, string>; state: "read" | "waiting" })[];
+  /** The app in one sentence, by the plan. */
+  product: string;
+  /** How many files there were when the plan was made; a repository that outgrew its plan gets a new one. */
+  plannedFiles: number;
+  units: NotedUnit[];
   shared: string[];
-  /** Which unit and files each fact rests on. */
-  evidence: Record<string, { unit: string; files: string[] }>;
-  /** Units the plan decided hold nothing for customers, with the reason. */
+  /** Where each fact comes from. */
+  evidence: Record<string, Evidence>;
+  /** Files and folders the plan decided hold nothing for customers, with the reason. */
   skipped: { path: string; reason: string }[];
+  /** Facts the next run must look at again: their code changed, but this run could not settle what that means. */
+  unsettled: string[];
+  /** Facts the second model has not checked yet. */
+  unchecked: string[];
+  /** The latest facts that left the code. When one comes back (a revert), it gets its old id. */
+  gone: (KnownFact & Evidence)[];
+}
+
+export interface NotedUnit extends Unit {
+  /** The files as they are in `commit`: path → hash. */
+  hashes: Record<string, string>;
+  /** Hash of the on-screen text these files use, which lives in other files. */
+  wording: string;
+  /** "waiting": what is in it now was not read yet. */
+  state: "read" | "waiting";
+}
+
+export interface Evidence {
+  unit: string;
+  files: string[];
+  /** Other units that show the same thing. */
+  also?: string[];
 }
