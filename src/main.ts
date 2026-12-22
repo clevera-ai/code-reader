@@ -96,6 +96,7 @@ async function read(settings: Settings): Promise<void> {
       saved,
       oldCode,
       known: job.facts,
+      gone: job.gone,
       onProgress: (stage, done, total) => progress.set(stage, done, total),
     });
     reading = start.reading;

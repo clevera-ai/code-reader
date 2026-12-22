@@ -105,7 +105,7 @@ function receiptFor(reading: Reading, notes: Notes, released: Released, run: Run
     units_total: reading.units.size,
     units_read: isRead.length,
     secrets_hidden: snapshot.secretsHidden + run.secretsFoundLate,
-    facts_held: released.held.length + released.heldNew,
+    facts_held: released.heldNew,
     not_read: waiting.length,
     facts_unchecked: notes.unchecked.length,
     complete: waiting.length === 0 && notes.unsettled.length === 0 && notes.unchecked.length === 0,

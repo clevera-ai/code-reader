@@ -17,6 +17,8 @@ import { type Reading, SHARED_UNIT } from "./reading.ts";
 
 export interface Start extends Pick<Reading, "snapshot" | "limits" | "reader" | "checker" | "onProgress"> {
   known: KnownFact[];
+  /** Facts that left the code, as Clevera has them. The notes have them too, but there may be none. */
+  gone: KnownFact[];
   notes: Notes | null;
   /** The code of the commit in `notes`, when GitHub still has it. */
   oldCode: Snapshot | null;
@@ -58,6 +60,9 @@ export async function startReading(start: Start): Promise<{ reading: Reading; re
     diffs: new Map(),
   };
   if (notes) takeNotes(reading, notes, start.oldCode);
+  for (const fact of start.gone) {
+    if (!reading.gone.has(fact.id)) reading.gone.set(fact.id, { unit: "", files: [], ...fact });
+  }
   const resumed = saved !== null && takeSaved(reading, saved, moved);
   // Known facts without a place are asked for where their words are found.
   const homeless = [...reading.known.keys()].filter((id) => !reading.homes.has(id) && !reading.told.has(id));

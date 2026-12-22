@@ -56,7 +56,7 @@ export interface Receipt {
   units_total: number;
   units_read: number;
   secrets_hidden: number;
-  /** Facts that were held back by the safety check, new and known ones. */
+  /** New facts that were held back by the safety check. Known ones are in `held`. */
   facts_held: number;
   /** Units left for the next run. */
   not_read: number;

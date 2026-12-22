@@ -56,6 +56,7 @@ const { reading, resumed } = await startReading({
   saved: null,
   snapshot: await readCommit(localArchive(clone), commit),
   known: before?.facts ?? [],
+  gone: [],
   notes: before ? openNotes(before.result.sealed, treeOf(before.result.commit)) : null,
   oldCode: before ? await readCommit(localArchive(clone), before.result.commit) : null,
   onProgress: (stage, done, total) => console.log(stage, done, total, `$${budget.spent.toFixed(3)}`),

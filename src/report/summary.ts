@@ -27,7 +27,7 @@ const count = (number: number, one: string, many = `${one}s`): string =>
   `${number} ${number === 1 ? one : many}`;
 
 export function resultText(result: Result, cause: StopCause | null): string[] {
-  const { receipt, changes, absent } = result;
+  const { receipt, changes, absent, held } = result;
   const fresh = changes.filter(({ change }) => change === "new").length;
   const found =
     result.kind === "first" && changes.length === fresh
@@ -35,7 +35,7 @@ export function resultText(result: Result, cause: StopCause | null): string[] {
       : `${count(fresh, "new fact")}, ${count(changes.length - fresh, "changed fact")}, ${absent.length} no longer in the app.`;
   const lines = [
     `${receipt.resumed ? "Continued an earlier run. " : ""}${found}`,
-    `${count(receipt.secrets_hidden, "secret")} hidden from the AI providers. ${count(receipt.facts_held, "fact")} held back by the safety check.`,
+    `${count(receipt.secrets_hidden, "secret")} hidden from the AI providers. ${count(receipt.facts_held + held.length, "fact")} held back by the safety check.`,
   ];
   if (cause) lines.push(STOPPED[cause]);
   if (receipt.not_read > 0) {

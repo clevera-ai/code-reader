@@ -82,6 +82,7 @@ export class FakeClevera {
     const kind = this.#notes && !this.readEverything ? "update" : "first";
     this.#reading = { id: `cfr_${++this.#count}`, kind, commit, status: "running" };
     const facts = [...this.facts].filter(([, { presence }]) => presence !== "gone");
+    const gone = [...this.facts].filter(([, { presence }]) => presence === "gone").slice(-1000);
     const checkpoint = this.#checkpoint;
     const isUsable = checkpoint && (kind === "update" || checkpoint.kind === "first");
     return {
@@ -93,6 +94,7 @@ export class FakeClevera {
         url: "https://clevera.invalid/facts",
         passes: body.keys === "own" ? null : this.#passes(),
         facts: facts.map(([id, { fact }]): KnownFact => ({ id, ...fact })),
+        gone: gone.map(([id, { fact }]): KnownFact => ({ id, ...fact })),
         notes: kind === "update" ? { commit: this.#notes!.commit, sealed: this.#notes!.sealed } : null,
         resume: isUsable ? { commit: checkpoint.commit, sealed: checkpoint.sealed } : null,
       },

@@ -29,6 +29,8 @@ export interface Job {
   passes: Passes | null;
   url: string;
   facts: KnownFact[];
+  /** The latest facts that left the code. A reading without notes knows of them only from here. */
+  gone: KnownFact[];
   /** Of the last finished reading. */
   notes: Locked | null;
   /** Of a reading that didn't finish. */
