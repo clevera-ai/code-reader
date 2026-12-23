@@ -121,7 +121,9 @@ export function touchedBy(ask: string): string[] {
   });
 }
 
+/** A sentence that has the new name already stays as it is, though the file it is in says the old one. */
 export function renamedBy(change: string, sentence: string): string | undefined {
+  if (renames(change).some(([, after]) => sentence.includes(after))) return sentence;
   const rename = renames(change).find(([before]) => sentence.includes(before));
   return rename && sentence.replace(rename[0], rename[1]);
 }
