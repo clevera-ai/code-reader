@@ -46,3 +46,9 @@ const ASKS_FOR_SWITCH =
 
 /** How a customer gets to each part of the app, and what hides it: menus, pages, switches. */
 export const SECTIONS: Subject = { inName: SECTIONS_IN_NAME, inLine: ASKS_FOR_SWITCH };
+
+const SUBMITS =
+  /type=["'{]*submit|\b(?:on|handle)_?submit\b|\bhtmlType\b.*submit|\bform=["'{:]|<form\b|\bform_(?:with|for)\b|\bBeginForm\b|asp-action=|\.submit\b|\bsave(?:All)?(?:Changes|Settings)?["')<]/i;
+
+/** Which button keeps a change: forms, and what submits them. No file is only about that. */
+export const SAVING: Subject = { inName: /(?!)/, inLine: SUBMITS };

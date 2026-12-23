@@ -8,12 +8,13 @@ import { snapshotOf } from "./make-snapshot.ts";
 interface Before {
   known?: Record<string, Fact>;
   diffs?: Record<string, string>;
+  hasOldCode?: boolean;
 }
 
 export async function makeReading(
   files: Record<string, string>,
   answer: (name: string, ask: string) => unknown,
-  { known = {}, diffs = {} }: Before = {},
+  { known = {}, diffs = {}, hasOldCode = true }: Before = {},
 ): Promise<Reading> {
   const [file] = Object.keys(files);
   const unit: NotedUnit = { id: "unit", name: file, files: [file], hashes: {}, wording: "", state: "read" };
@@ -30,12 +31,14 @@ export async function makeReading(
     homes: new Map(Object.keys(known).map((id) => [id, { unit: "unit", files: [file] }])),
     gone: new Map(),
     told: new Map(),
+    tasks: new Map(),
     doubts: new Map(),
     lookAgain: new Map(),
+    unitChanges: new Map(),
     shownChanges: new Map(),
     unchecked: new Set(),
     diffs: new Map(Object.entries(diffs)),
-    hasOldCode: true,
+    hasOldCode,
   };
   return reading as Reading;
 }
@@ -52,6 +55,7 @@ export function factSaying(statement: string): Fact {
     values: [],
     roles: [],
     plans: [],
+    needs: [],
     available: true,
     gate: "none",
   };

@@ -5,6 +5,7 @@
 import { ModelError } from "../outbound/model-error.ts";
 import type { Budget } from "../outbound/pace.ts";
 import type { NotedUnit } from "../types.ts";
+import { proveNewTexts } from "./prove.ts";
 import { readChanges, unitsReadTogether } from "./read-changes.ts";
 import { readUnit } from "./read-unit.ts";
 import { type Reading, waitingUnits } from "./reading.ts";
@@ -45,9 +46,11 @@ function jobsFor(reading: Reading): NotedUnit[][] {
   return [...changed, ...waiting.filter((unit) => !isChanged(unit)).map((unit) => [unit])];
 }
 
-function readJob(reading: Reading, units: NotedUnit[]): Promise<void> {
-  const isChange = reading.unitChanges.has(units[0].id);
-  return isChange ? readChanges(reading, units) : readUnit(reading, units[0]);
+async function readJob(reading: Reading, units: NotedUnit[]): Promise<void> {
+  if (reading.unitChanges.has(units[0].id)) return readChanges(reading, units);
+  await readUnit(reading, units[0]);
+  // Right away, while the provider still remembers this code. News of an update are joined before they are proven.
+  if (!reading.hasOldCode) await proveNewTexts(reading, units[0].id);
 }
 
 /**

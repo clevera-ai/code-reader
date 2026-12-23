@@ -18,12 +18,13 @@ import {
   notWorthIt,
   proofsOf,
   repeatsIn,
+  tasksAgain,
   renames,
   touchedBy,
   renamedBy,
 } from "./questions.ts";
 import { pause, send, sendStream } from "./http-answers.ts";
-import { anchorOf, factAbout, sentenceOf, sentencesIn, statementFor } from "./truth.ts";
+import { anchorOf, factAbout, sentenceOf, sentencesIn, statementFor, taskAbout } from "./truth.ts";
 
 /** How often it gives in to a habit. */
 const HABIT = 0.2;
@@ -133,7 +134,13 @@ export class FakeModels {
     const ask = texts[texts.length - 1];
     switch (name) {
       case "write":
-        return { facts: this.#newFacts(texts, new Set()) };
+        return this.#written(texts);
+      case "review":
+        return { tasks: [], facts: [], drop: [] };
+      case "write_again":
+        return { tasks: tasksAgain(texts, ask) };
+      case "existing":
+        return { things: [], look_up: ask.includes("What you asked to see") ? [] : ["admin"] };
       case "compare":
         return this.#compare(texts, ask);
       case "added":
@@ -163,8 +170,15 @@ export class FakeModels {
       case "areas":
         return { place: [] };
       default:
-        return { drop: [], fix: [], add: [] };
+        return { drop: [], fix: [] };
     }
+  }
+
+  /** One of three is a task, which must still be told at the end. */
+  #written(texts: string[]): { tasks: unknown[]; facts: unknown[] } {
+    const all = this.#newFacts(texts, new Set());
+    const isTask = ({ statement }: { statement: string }) => sentenceOf(statement)!.length % 3 === 0;
+    return { tasks: all.filter(isTask).map(taskAbout), facts: all.filter((fact) => !isTask(fact)) };
   }
 
   #compare(texts: string[], ask: string): unknown {
@@ -205,7 +219,7 @@ export class FakeModels {
       return verdict("same", "", "", []);
     });
     const wantsNew = ask.includes('Then write under "facts"');
-    return { known, facts: wantsNew ? this.#newFacts(texts, knownIn(ask)) : [] };
+    return { known, tasks: [], facts: wantsNew ? this.#newFacts(texts, knownIn(ask)) : [] };
   }
 
   /** What the added lines say, and, as a habit, something about code that was there all along. */

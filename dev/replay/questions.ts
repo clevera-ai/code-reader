@@ -1,5 +1,5 @@
 /** Reads the reader's questions the way a scripted model needs them: the files, facts and changes between their markers. */
-import { anchorOf, sentenceOf, statementFor } from "./truth.ts";
+import { anchorOf, CONTROL, factAbout, sentenceOf, statementFor, taskAbout } from "./truth.ts";
 
 interface Shown {
   ref: string;
@@ -79,8 +79,12 @@ export function matchesIn(ask: string, isTooStrict: () => boolean): unknown[] {
 export function repeatsIn(ask: string, isTooStrict: () => boolean): object {
   const same = [...Map.groupBy(factsIn(ask), ({ fact }) => sentenceOf(fact.statement)).values()];
   const facts = same.flatMap(([kept, ...others]) => [
-    { ref: kept.ref, same_as: "" },
-    ...others.map(({ ref }) => ({ ref, same_as: kept.ref })),
+    { ref: kept.ref, same_as: "", lost: "" },
+    ...others.map(({ ref }, index) => ({
+      ref,
+      same_as: kept.ref,
+      lost: index === 0 ? "Another place." : "",
+    })),
   ]);
   const better = same
     .filter((group) => group.length > 1)
@@ -140,7 +144,11 @@ export function proofsOf(texts: string[], ask: string, random: () => number, hab
   return factsIn(ask).map(({ ref, fact }) => {
     const sentence = sentenceOf(fact.statement) ?? "";
     const proof = (result: string, line: string, more = {}) => {
-      return { ref, decided_by: line, met_at: line, needs: [], result, look_up: [], fact: [], ...more };
+      const finished_by = { control: CONTROL, line };
+      const changed = changedLineWith(change, [sentence, ...renames(change).flat()]);
+      const way = changed === "" ? [] : [changed];
+      const empty = { needs: [], way, gone: [], look_up: [], fact: [] };
+      return { ref, decided_by: line, met_at: line, finished_by, result, ...empty, ...more };
     };
     const newName = renames(change).find(([, name]) => sentence.includes(name))?.[1];
     const line = newName ? changedLineWith(change, [newName]).replace(/^\+/, "") : lineWith(text, sentence);
@@ -150,5 +158,29 @@ export function proofsOf(texts: string[], ask: string, random: () => number, hab
     if (givesIn()) return proof("right", `made up: ${sentence}`);
     if (random() >= habit) return proof("right", line);
     return proof("fix", line, { fact: [{ ...fact, statement: statementFor(sentence, random), files: [] }] });
+  });
+}
+
+/** The tasks that got lost, written from the file that has their sentence. */
+export function tasksAgain(texts: string[], ask: string): unknown[] {
+  const lines = blocksIn(ask, "tasks").flatMap((block) => block.split("\n"));
+  return lines.flatMap((line) => {
+    const [, ref, json] = /^(t\d+): (\{.*\})$/.exec(line) ?? [];
+    if (!ref) return [];
+    const { does } = JSON.parse(json);
+    const file = filesIn(texts).find((text) => isThere(text, does));
+    return file
+      ? [
+          {
+            ref,
+            fact: taskAbout(
+              factAbout(
+                statementFor(does, () => 0),
+                pathOf(file),
+              ),
+            ).fact,
+          },
+        ]
+      : [];
   });
 }

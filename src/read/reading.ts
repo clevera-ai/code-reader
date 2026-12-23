@@ -23,6 +23,23 @@ export interface ToldFact extends Evidence {
   proven: boolean;
   /** The second model looked at it, or it says what it said before. */
   checked: boolean;
+  /** Ids of the main tasks it tells (`main-tasks.ts`). */
+  tasks: string[];
+  /** An update brought it, so a changed line has to lead to it. False for what was read as a whole. */
+  isNews: boolean;
+  /** Why it may not leave the run as it is worded; empty when it may. */
+  held: string[];
+}
+
+/** Something a customer comes to a screen to do. It is remembered from the start, so that no later step can lose it. */
+export interface MainTask {
+  id: string;
+  /** In a few words, such as "Invite a teammate". */
+  does: string;
+  /** The text of the control that finishes it, such as "Send". */
+  control: string;
+  unit: string;
+  files: string[];
 }
 
 /** A known fact that the code looked at so far doesn't show. Not yet "absent": the code may have moved. */
@@ -51,6 +68,8 @@ export interface Reading {
   /** Facts that were called absent in an earlier reading. When one is found again, it gets its old id. */
   readonly gone: Map<string, KnownFact & Evidence>;
   readonly told: Map<string, ToldFact>;
+  /** The main tasks of what this reading read. */
+  readonly tasks: Map<string, MainTask>;
   readonly doubts: Map<string, Doubt>;
   /** Known facts to look at again although their own unit didn't change, with the changes elsewhere that may touch them. */
   readonly lookAgain: Map<string, string[]>;
@@ -85,7 +104,7 @@ export function currentText(reading: Reading, id: string): Fact | undefined {
 /** Says something about a known fact, and ends any doubt about it. */
 export function tell(
   reading: Reading,
-  told: Omit<ToldFact, "also" | "compared" | "placed" | "proven" | "checked"> & Partial<ToldFact>,
+  told: Pick<ToldFact, "id" | "fact" | "change" | "why" | "unit" | "files"> & Partial<ToldFact>,
 ): void {
   const isNew = told.change === "new";
   const needsCheck = isNew || told.change === "meaning" || reading.unchecked.has(told.id);
@@ -95,6 +114,9 @@ export function tell(
     placed: !isNew,
     proven: !isNew && told.change !== "meaning",
     checked: !needsCheck,
+    tasks: [],
+    held: [],
+    isNews: false,
     ...told,
   });
   reading.doubts.delete(told.id);
@@ -107,7 +129,8 @@ export function keepKnownText(reading: Reading, told: ToldFact): void {
   told.change = "same";
   told.why = "";
   told.proven = true;
-  told.checked = !reading.unchecked.has(told.id);
+  // Once checked it stays checked: a question of the checker may be what led to the change.
+  told.checked ||= !reading.unchecked.has(told.id);
 }
 
 export function doubt(reading: Reading, id: string, unit: string, why: string): void {
@@ -115,9 +138,21 @@ export function doubt(reading: Reading, id: string, unit: string, why: string): 
   reading.doubts.set(id, { why: before?.why || why, asked: [...(before?.asked ?? []), unit] });
 }
 
-/** Without the unit id fields: only what Clevera gets. */
-export function plainFact(known: Fact & Partial<KnownFact & Evidence>): Fact {
-  const { kind, area, screen, route, statement, steps, labels, values, roles, plans, available, gate } =
-    known;
-  return { kind, area, screen, route, statement, steps, labels, values, roles, plans, available, gate };
+/** Without the unit id fields: only what Clevera gets. Facts from before `needs` existed have none. */
+export function plainFact(known: Omit<Fact, "needs"> & { needs?: string[] }): Fact {
+  return {
+    kind: known.kind,
+    area: known.area,
+    screen: known.screen,
+    route: known.route,
+    statement: known.statement,
+    steps: known.steps,
+    labels: known.labels,
+    values: known.values,
+    roles: known.roles,
+    plans: known.plans,
+    needs: known.needs ?? [],
+    available: known.available,
+    gate: known.gate,
+  };
 }

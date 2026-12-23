@@ -13,7 +13,7 @@ import { hasSameContent, noteUnits, OldCode } from "../update/what-changed.ts";
 import { likelyPlaces } from "./likely-places.ts";
 import { MOST_TOKENS_AT_ONCE } from "./parts.ts";
 import { NO_RULES, planReading } from "./plan.ts";
-import { type Reading, SHARED_UNIT } from "./reading.ts";
+import { plainFact, type Reading, SHARED_UNIT } from "./reading.ts";
 
 export interface Start extends Pick<Reading, "snapshot" | "limits" | "reader" | "checker" | "onProgress"> {
   known: KnownFact[];
@@ -46,11 +46,12 @@ export async function startReading(start: Start): Promise<{ reading: Reading; re
     plan,
     plannedFiles,
     units: new Map(units.map((unit) => [unit.id, unit])),
-    known: new Map(start.known.map((fact) => [fact.id, fact])),
+    known: new Map(start.known.map((fact) => [fact.id, { id: fact.id, ...plainFact(fact) }])),
     homes: new Map(),
     deleted: new Map(),
     gone: new Map(),
     told: new Map(),
+    tasks: new Map(),
     doubts: new Map(),
     lookAgain: new Map(),
     tokensAtOnce: MOST_TOKENS_AT_ONCE,
@@ -63,7 +64,8 @@ export async function startReading(start: Start): Promise<{ reading: Reading; re
   };
   if (notes) takeNotes(reading, notes, start.oldCode);
   for (const fact of start.gone) {
-    if (!reading.gone.has(fact.id)) reading.gone.set(fact.id, { unit: "", files: [], ...fact });
+    if (!reading.gone.has(fact.id))
+      reading.gone.set(fact.id, { unit: "", files: [], id: fact.id, ...plainFact(fact) });
   }
   const resumed = saved !== null && takeSaved(reading, saved, moved);
   // Known facts without a place are asked for where their words are found.
@@ -107,7 +109,7 @@ async function planFor(
           product: latest.product,
           shared: latest.shared,
           skip: latest.skipped,
-          appRules: latest.appRules ?? NO_RULES,
+          appRules: { ...NO_RULES, ...latest.appRules },
         }
       : latest.plan;
   // The shared files stay the same over the years, or every unit would have to be read again.
@@ -145,7 +147,8 @@ function takeNotes(reading: Reading, notes: Notes, oldCode: Snapshot | null): vo
     if (home) reading.homes.set(id, home);
     else reading.deleted.set(id, evidence);
   }
-  for (const fact of notes.gone) if (!reading.known.has(fact.id)) reading.gone.set(fact.id, fact);
+  for (const fact of notes.gone)
+    if (!reading.known.has(fact.id)) reading.gone.set(fact.id, { ...fact, needs: fact.needs ?? [] });
   for (const id of notes.unsettled) if (reading.homes.has(id)) reading.lookAgain.set(id, []);
   // Facts that name a changed file as their source, though it isn't in their own unit.
   for (const [id, home] of reading.homes) {
@@ -218,6 +221,7 @@ function takeSaved(reading: Reading, saved: SavedReading, moved: Map<string, str
       if (unit) unit.state = "waiting";
     }
   }
+  for (const task of saved.tasks) if (current.has(task.unit)) reading.tasks.set(task.id, task);
   for (const [id, doubt] of saved.doubts) {
     const asked = doubt.asked.filter((unit) => current.has(unit));
     if (reading.known.has(id) && asked.length > 0) reading.doubts.set(id, { ...doubt, asked });

@@ -7,9 +7,8 @@ import { changedText, isChangedLine } from "../update/diffs.ts";
 import { ADDED, CORRECTIONS, type AddedAnswer, type CorrectionsAnswer, type WrittenFact } from "./answers.ts";
 import { LikenessIndex, wordsOf, wordsOfFact } from "./likeness.ts";
 import type { Part } from "./parts.ts";
-import { fenced, promptFrom, sharedFiles, unitFiles } from "./prompt.ts";
+import { fenced, promptFrom, sharedFiles, shortNames, unitFiles } from "./prompt.ts";
 import { currentText, type Reading, SHARED_UNIT } from "./reading.ts";
-import { corrected } from "./review-new.ts";
 
 /** Known facts from other parts of the app that share words with the change. */
 const KNOWN_ELSEWHERE = 40;
@@ -68,6 +67,17 @@ async function reviewed(
     effort: "high",
   });
   return corrected(facts, answer);
+}
+
+/** The facts with the corrections in them. Names the model made up change nothing. */
+function corrected(facts: WrittenFact[], { drop, fix }: CorrectionsAnswer): WrittenFact[] {
+  const { refOf } = shortNames(facts.map((_, index) => String(index)));
+  const dropped = new Set(drop.map(({ ref }) => ref.trim()));
+  const fixed = new Map(fix.map(({ ref, fact }) => [ref.trim(), fact]));
+  return facts.flatMap((fact, index) => {
+    const ref = refOf(String(index));
+    return dropped.has(ref) ? [] : [fixed.get(ref) ?? fact];
+  });
 }
 
 /** `+++` only names the file. */

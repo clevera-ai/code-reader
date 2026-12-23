@@ -7,6 +7,7 @@ import { setImmediate as pause } from "node:timers/promises";
 import type { Readable } from "node:stream";
 import { ReaderError } from "../errors.ts";
 import { hideSecrets } from "../protect/secrets.ts";
+import { isAboutFile, LARGEST_ABOUT_FILE } from "../select/about-files.ts";
 import { appFinder, appsOf, isManifest } from "../select/apps.ts";
 import { languageOf } from "../select/languages.ts";
 import { leftOutByContent, textOf } from "../select/left-out-by-content.ts";
@@ -41,12 +42,13 @@ const FILES_BETWEEN_PAUSES = 500;
 interface Collected {
   texts: Map<string, string>;
   manifests: Map<string, string>;
+  about: Map<string, string>;
   leftOut: { path: string; reason: LeftOutReason }[];
 }
 
 export async function readCommit(source: ArchiveSource, commit: string): Promise<Snapshot> {
   const collected = await collectWithRetries(source, commit);
-  const { texts, manifests, leftOut } = collected;
+  const { texts, manifests, about, leftOut } = collected;
   const drop = (reasons: Map<string, LeftOutReason>) => {
     for (const [path, reason] of reasons) {
       texts.delete(path);
@@ -61,11 +63,16 @@ export async function readCommit(source: ArchiveSource, commit: string): Promise
   leftOut.push(...submodules(manifests));
 
   const { files, secretsHidden } = await finishFiles(texts);
+  const cleanAbout = [...about].map(([path, text]) => ({ path, ...hideSecrets(text) }));
   return {
     commit,
     files,
     leftOut,
-    secretsHidden: secretsHidden + hideInWording(wording),
+    secretsHidden: cleanAbout.reduce(
+      (sum, { hidden }) => sum + hidden,
+      secretsHidden + hideInWording(wording),
+    ),
+    about: cleanAbout.map(({ path, text }) => ({ path, text })),
     wording,
     manifests,
   };
@@ -95,7 +102,7 @@ function isConnectionError(error: unknown): boolean {
 }
 
 async function collect(stream: Readable, hasTopFolder: boolean): Promise<Collected> {
-  const collected: Collected = { texts: new Map(), manifests: new Map(), leftOut: [] };
+  const collected: Collected = { texts: new Map(), manifests: new Map(), about: new Map(), leftOut: [] };
   let textLength = 0;
   for await (const entry of entriesOf(stream)) {
     if (entry.kind === "folder") continue;
@@ -117,6 +124,8 @@ async function take(entry: ArchiveEntry, path: string, collected: Collected): Pr
     bytes = await entry.read();
     collected.manifests.set(path, bytes.toString("utf8"));
   }
+  if (isAboutFile(path) && entry.size <= LARGEST_ABOUT_FILE)
+    collected.about.set(path, (await entry.read()).toString("utf8"));
   const reason = leftOutByPath(path);
   if (reason) return reason;
   const largest = asWordingFile(path) ? LARGEST_WORDING_FILE : LARGEST_SOURCE_FILE;

@@ -5,23 +5,7 @@
 import { randomBytes } from "node:crypto";
 import type { Fact } from "../types.ts";
 
-/** Clevera's limits for each field. */
-const MOST = {
-  area: 80,
-  screen: 80,
-  route: 160,
-  statement: 400,
-  step: 240,
-  steps: 12,
-  label: 120,
-  labels: 20,
-  values: 20,
-  valueName: 60,
-  value: 120,
-  names: 10,
-  name: 80,
-  why: 200,
-};
+const LONGEST_WHY = 200;
 
 /** Random, so that nothing about the code can be guessed from it and nothing in the code can change it. */
 export const newFactId = (): string => `fct_${randomBytes(6).toString("hex")}`;
@@ -37,34 +21,34 @@ export function shorten(text: string, most: number): string {
   return `${start.slice(0, wordEnd > 0 ? wordEnd : start.length)}…`;
 }
 
-export const tidyWhy = (why: string): string => shorten(why, MOST.why);
+export const tidyWhy = (why: string): string => shorten(why, LONGEST_WHY);
 
-function texts(items: string[], count: number, most: number): string[] {
-  const lines = items.map((item) => shorten(item, most)).filter((line) => line !== "");
-  return [...new Set(lines)].slice(0, count);
+const inOneLine = (text: string): string => text.replace(/\s+/g, " ").trim();
+
+function texts(items: string[]): string[] {
+  return [...new Set(items.map(inOneLine))].filter((line) => line !== "");
 }
 
-/** Only the fields of a fact, each within its limit. Null when there is no sentence in it. */
+/**
+ * Only the fields of a fact, each text in one line. Nothing is cut off: what is too long is written again (`faults.ts`). Null
+ * when there is no sentence in it.
+ */
 export function tidyFact(written: Fact): Fact | null {
-  const statement = shorten(written.statement, MOST.statement);
+  const statement = inOneLine(written.statement);
   if (statement === "") return null;
   return {
     kind: written.kind,
-    area: shorten(written.area, MOST.area),
-    screen: shorten(written.screen, MOST.screen),
-    route: shorten(written.route, MOST.route),
+    area: inOneLine(written.area),
+    screen: inOneLine(written.screen),
+    route: inOneLine(written.route),
     statement,
     // Steps may repeat ("Select Save"), so they are not made unique.
-    steps: written.steps
-      .map((step) => shorten(step, MOST.step))
-      .filter((step) => step !== "")
-      .slice(0, MOST.steps),
-    labels: texts(written.labels, MOST.labels, MOST.label),
-    values: written.values
-      .slice(0, MOST.values)
-      .map(({ name, value }) => ({ name: shorten(name, MOST.valueName), value: shorten(value, MOST.value) })),
-    roles: texts(written.roles, MOST.names, MOST.name),
-    plans: texts(written.plans, MOST.names, MOST.name),
+    steps: written.steps.map(inOneLine).filter((step) => step !== ""),
+    labels: texts(written.labels),
+    values: written.values.map(({ name, value }) => ({ name: inOneLine(name), value: inOneLine(value) })),
+    roles: texts(written.roles),
+    plans: texts(written.plans),
+    needs: texts(written.needs),
     available: written.available,
     gate: written.gate,
   };
@@ -80,6 +64,7 @@ function comparable(fact: Fact): string {
     fact.labels.toSorted(),
     fact.roles.toSorted(),
     fact.plans.toSorted(),
+    fact.needs.toSorted(),
     fact.values.map(({ name, value }) => JSON.stringify([name, value])).toSorted(),
     fact.steps.length,
     numbersIn(fact).toSorted(),

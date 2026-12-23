@@ -65,8 +65,17 @@ export function factAbout(statement: string, path: string) {
     values: [],
     roles: [],
     plans: [],
+    needs: [],
     available: true,
     gate: "none",
     files: [path],
   };
+}
+
+/** The control that finishes every task of a replay. */
+export const CONTROL = "Save";
+
+export function taskAbout<Written extends { statement: string }>(fact: Written) {
+  const steps = ["Open the screen.", `Click ${CONTROL}.`];
+  return { does: sentenceOf(fact.statement)!, control: CONTROL, fact: { ...fact, kind: "task", steps } };
 }

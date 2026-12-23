@@ -4,20 +4,27 @@
 {{questions}}
 Prove each one, under its name (f1, f2…). First copy the evidence from the code above, one line each, exactly as it stands there. Then judge the fact by it.
 
-- "decided_by": the line that makes it true: the check, the number, the default, the call. For a permission, a limit or a result it is in the code that carries out the action, not in the text of a button or a comment.
-- "met_at": the line that puts it in front of a customer: the label, the message, the command, the setting, the page. For a message or a window, the line that opens it; for a button in it, the line that gives it that name. A window of the browser itself has the browser's own buttons.
-- "needs": all that must be true for a customer to get there and for it to work as told, and what it costs them, each in a few words with its line and, under "said", the few words that tell it, copied from the statement or a step of the fact as it will be printed. A need that nothing in the fact tells is a reason to fix it. Go through these: who may open the page it is on; who may do this action, and is there more than one check in the way; a plan or edition; a feature that has to be switched on; another setting that hides this one; the platform; an exception that breaks an "only", "must", "never" or "all"; a restart or reload before it counts; data that is lost. A need counts only when an ordinary customer who does what the fact says would run into it without knowing. Being signed in, an account that is confirmed and not suspended, a server that isn't shutting down, a link that is still valid, or that the thing exists and isn't in that state already, goes without saying.
+- "decided_by": the line that makes it true: the check, the number, the default, the call. For a permission, a limit or a result it is in the code that carries out the action, not in the text of a button, a message or a comment.
+- "met_at": the line that puts it in front of a customer: the label, the message, the command, the setting on its page. For a message or a window, the line that opens it; for a button in it, the line that gives it that name. A window of the browser itself has the browser's own buttons.
+- "finished_by": only for a fact with steps. "control" is the text of the last control a customer uses, after which what they did is kept, as the steps name it, and "line" the line that shows it. When the code only fills in a form or changes what is on screen for the moment, that is not the end: the button that saves is in another file, and the list above or a look-up tells its name. For a command, "control" is the command.
+- "needs": who and what it takes, one entry each with its line:
+  - "role": a role that may, by its name, one entry for every role; none when everyone who can open the screen may;
+  - "plan": a plan or edition, by its name;
+  - "need": anything else that must be true first, in the words for the field "needs". Go through these: a feature that has to be switched on; another setting or an advanced mode that hides this one; something that must be set up before; the platform. Only what an ordinary customer would run into without knowing while looking at the button. What goes without saying, as the rules put it, has no entry.
+  They take the place of "roles", "plans" and "needs" in the fact; leave those three empty in a corrected one.
+- "way" and "gone": only for facts that a change brought or corrected, as said there; else empty lists.
 - "result":
-  - "right": the fact says exactly this, names every need, and calls each control, page, setting and command what the code calls it on screen.
+  - "right": the fact says exactly this, and calls each control, page, setting and command what the code calls it on screen.
   - "fix": put the corrected fact in "fact".
-  - "drop": the code says otherwise and nothing useful is left, or no customer ever meets it: nothing opens it, only a program can send it, it is switched off.
-  - "look_up": the deciding line is not above. Name what to search for under "look_up", up to three: a function, constant, setting, permission or key as the code writes it, or the text of a label. You will be shown those lines. Leave the other fields empty. When a fact says that something is refused or fails, or when it happens, you must have seen the way that leads there: look up what calls that code, and the functions it calls itself, because another part may do the same thing first and let the customer go on.
+  - "drop": the code says otherwise and nothing useful is left; or no customer ever gets there: nothing opens it, the page doesn't have that control, the screen prevents it, it isn't exported or is kept out of the public documentation, it belongs to something that isn't there.
+  - "look_up": the deciding line, or the control that finishes it, is not above. Name what to search for under "look_up", up to three: a function, constant, setting, permission or key as the code writes it, or the text of a label. You will be shown those lines. Leave the other fields empty. When a fact says that something is refused or fails, or when it happens, you must have seen the way that leads there: look up what calls that code, and the functions it calls itself, because another part may do the same thing first and let the customer go on.
 
-In a corrected fact
+Fix a fact when
 
-- each need stands in as few words as it takes ("On Pro, …", "for owners and admins", "after a restart"), or as a step; it may be longer than others for that;
-- who: every role that may, not one of them; when two actions have different rules, keep the one the fact is mainly about;
-- the exact label, page, number, default or command stands in place of a description of it. Say "configured" only when a customer can configure it;
-- an instruction asks only for what the screen or the command asks for;
-- "screen" and "area" are where the customer meets it.
+- its steps leave out something that has to be filled in or chosen, stop before "finished_by", start after the first click the files show, or ask for something the screen doesn't;
+- the sentence says "only", "must", "never" or "all" and there is an exception, or leaves out what the customer loses, or a restart before it counts;
+- the sentence begins with who may or what must be true first, instead of with what it is about, or explains what "needs" already say;
+- a role, plan, team or edition in it isn't really there; the rest of it stays;
+- it describes a label, page, number, default or command in place of naming it;
+- "screen" or "area" is not where the customer meets it.
 {{last}}

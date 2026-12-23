@@ -27,12 +27,13 @@ export async function checkProof(): Promise<void> {
   const invented = { decided_by: "seats = 5" };
   expect("without a line the fact goes", await saidAfter([invented, invented, invented]), []);
 
-  const needs = [{ what: "plan Pro", line: LINE, said: "On Pro" }];
-  expect(
-    "what a fact needs is told in it",
-    await saidAfter([{ needs }, { needs, result: "fix", fact: [{ ...LONGER, files: [] }] }]),
-    [[LONGER.statement, true]],
-  );
+  const needs = [
+    { kind: "plan", what: "Pro", line: LINE },
+    { kind: "need", what: "Seats are switched on", line: "seatsAreOn()" },
+  ];
+  const taken = await readingAfter([{ needs }]);
+  const [{ fact }] = taken.told.values();
+  expect("who may and what it needs come from lines that are there", [fact.plans, fact.needs], [["Pro"], []]);
 
   const asked: string[] = [];
   const lookUp = { result: "look_up", decided_by: "", met_at: "", look_up: ["mostSeats"] };
@@ -70,12 +71,22 @@ export async function checkProof(): Promise<void> {
   );
 }
 
+interface Told {
+  change?: ToldFact["change"];
+  known?: Record<string, Fact>;
+}
+
+async function saidAfter(answers: object[], asked?: string[], told?: Told): Promise<[string, boolean][]> {
+  const reading = await readingAfter(answers, asked, told);
+  return [...reading.told.values()].map(({ fact, proven }) => [fact.statement, proven]);
+}
+
 /** What is told in the end, when the reader answers like this, round after round. */
-async function saidAfter(
+async function readingAfter(
   answers: object[],
   asked: string[] = [],
-  { change = "new", known = {} }: { change?: ToldFact["change"]; known?: Record<string, Fact> } = {},
-): Promise<[string, boolean][]> {
+  { change = "new", known = {} }: Told = {},
+): Promise<Reading> {
   const reading: Reading = await makeReading(
     FILES,
     (_, ask) => {
@@ -84,7 +95,10 @@ async function saidAfter(
         ref: "f1",
         decided_by: LINE,
         met_at: LINE,
+        finished_by: { control: "", line: "" },
         needs: [],
+        way: [],
+        gone: [],
         result: "right",
         look_up: [],
         fact: [],
@@ -96,5 +110,5 @@ async function saidAfter(
   const fact = change === "new" ? LIMIT : LONGER;
   tell(reading, { id: "fact", fact, change, why: "", unit: "unit", files: [PAGE] });
   await proveNewTexts(reading);
-  return [...reading.told.values()].map((told) => [told.fact.statement, told.proven]);
+  return reading;
 }

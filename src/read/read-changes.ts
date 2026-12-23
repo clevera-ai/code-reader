@@ -40,7 +40,7 @@ export async function readChanges(reading: Reading, units: NotedUnit[]): Promise
     for (const [index, unit] of units.entries()) recordUnit(reading, unit, verdicts[index]);
     for (const { fact, files } of news) {
       const unit = units.find((each) => each.files.some((path) => fact.files.includes(path))) ?? units[0];
-      recordNew(reading, { id: unit.id, files }, [fact]);
+      recordNew(reading, { id: unit.id, files }, [fact], { isNews: true });
     }
   });
 }

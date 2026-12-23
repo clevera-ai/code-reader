@@ -3,47 +3,31 @@
  * known ones, ones that left the code earlier, and other new ones. A model decides whether two say the same. The known fact
  * keeps its id and its text, and the new one is dropped; only a known fact that wasn't found in the code takes the new text.
  */
-import type { Evidence, Fact, KnownFact } from "../types.ts";
+import type { Evidence, KnownFact } from "../types.ts";
 import { MATCHES, type MatchesAnswer } from "./answers.ts";
 import { askAboutContested, type Contested } from "./contested.ts";
 import { isSameText, tidyWhy } from "./fact-text.ts";
 import { joinGroup } from "./join-news.ts";
 import { LikenessIndex, wordsOfFact } from "./likeness.ts";
+import { candidatesFor, LEAST_LIKENESS, LOOKED_UP, type Question } from "./match-candidates.ts";
 import { factLine, fenced, promptFrom } from "./prompt.ts";
 import { plainFact, type Reading, tell, type ToldFact } from "./reading.ts";
 import { askSafely } from "./read-units.ts";
 import { forEachTogether, groupsOf } from "./together.ts";
 
-/** Known facts, and facts that left the code earlier: missing one here would give the same thing a second id. */
-const KNOWN_PER_FACT = 6;
-const NEW_PER_FACT = 6;
-/** A known fact that wasn't found yet is held against the new facts most like it, however many others are like those. */
-const NEW_PER_LOST_FACT = 3;
-/** Many are looked up, because of the new ones only those before the fact itself count. */
-const LOOKED_UP = 80;
-const LEAST_LIKENESS = 0.3;
 const PAIRS_AT_ONCE = 80;
-
-interface Other {
-  id: string;
-  fact: Fact;
-}
-
-interface Question {
-  fresh: ToldFact;
-  others: Other[];
-}
 
 type Match = { id: string; verdict: "same" | "adds" | "meaning"; why: string };
 
-export async function matchNewFacts(reading: Reading): Promise<void> {
+/** `among`: on a first reading, new facts that repeat each other are joined with more care by `join-repeats.ts`. */
+export async function matchNewFacts(reading: Reading, among: "known" | "all" = "all"): Promise<void> {
   compareAgainWithRewritten(reading);
   const fresh = [...reading.told.values()].filter((told) => told.change === "new" && !told.compared);
   if (fresh.length === 0) return;
   const open: Question[] = [];
   const matches = new Map<string, Match>();
   const compared: ToldFact[] = [];
-  for (const question of candidatesFor(reading, fresh)) {
+  for (const question of candidatesFor(reading, fresh, among)) {
     const exact = question.others.find(({ fact }) => isSameText(fact, question.fresh.fact));
     if (exact) matches.set(question.fresh.id, { id: exact.id, verdict: "same", why: "" });
     if (exact || question.others.length === 0) compared.push(question.fresh);
@@ -102,48 +86,6 @@ async function dropWhatWasTakenIn(reading: Reading, additions: Contested[]): Pro
     .filter((told) => told !== undefined && told.change === "meaning") as ToldFact[];
   if (corrected.length === 0) return;
   await askSafely(reading, () => joinGroup(reading, news, [...new Set(corrected)]));
-}
-
-function candidatesFor(reading: Reading, fresh: ToldFact[]): Question[] {
-  const position = new Map(fresh.map(({ id }, index) => [id, index]));
-  const others: Other[] = [];
-  for (const [id, fact] of reading.known) others.push({ id, fact: reading.told.get(id)?.fact ?? fact });
-  // One that this run already brought back counts too, or the next text about it would get a second id.
-  for (const [id, fact] of reading.gone) others.push({ id, fact: reading.told.get(id)?.fact ?? fact });
-  for (const told of reading.told.values()) if (told.change === "new") others.push(told);
-  const index = new LikenessIndex(others, ({ fact }) => wordsOfFact(fact));
-  const lost = lostFactsLike(reading, fresh);
-  return fresh.map((each, place) => {
-    const like = index.like(wordsOfFact(each.fact), LOOKED_UP, LEAST_LIKENESS).map(({ item }) => item);
-    const isNew = ({ id }: Other) => reading.told.get(id)?.change === "new";
-    // Of two new facts only the later one asks about the earlier one, so a pair is judged once.
-    const earlier = differentTexts(
-      like.filter((other) => isNew(other) && (position.get(other.id) ?? -1) < place),
-    );
-    const known = like.filter((other) => !isNew(other)).slice(0, KNOWN_PER_FACT);
-    const chosen = [...known, ...(lost.get(each.id) ?? []), ...earlier.slice(0, NEW_PER_FACT)];
-    return { fresh: each, others: [...new Map(chosen.map((other) => [other.id, other])).values()] };
-  });
-}
-
-/** The same text found in ten places takes the room of one, so that others are asked about too. */
-function differentTexts(others: Other[]): Other[] {
-  const seen = new Set<string>();
-  return others.filter(({ fact: { statement } }) => !seen.has(statement) && seen.add(statement));
-}
-
-/** New fact id → known facts that this reading hasn't found and that are like it. */
-function lostFactsLike(reading: Reading, fresh: ToldFact[]): Map<string, Other[]> {
-  const index = new LikenessIndex(fresh, ({ fact }) => wordsOfFact(fact));
-  const lost = new Map<string, Other[]>();
-  for (const [id, fact] of reading.known) {
-    const isLost = !reading.told.has(id) && (reading.doubts.has(id) || !reading.homes.has(id));
-    if (!isLost) continue;
-    for (const { item } of index.like(wordsOfFact(fact), NEW_PER_LOST_FACT, LEAST_LIKENESS)) {
-      lost.set(item.id, [...(lost.get(item.id) ?? []), { id, fact }]);
-    }
-  }
-  return lost;
 }
 
 async function askWhichMatch(reading: Reading, group: Question[]): Promise<Map<string, Match>> {

@@ -6,15 +6,13 @@
 import { ModelError } from "../outbound/model-error.ts";
 import type { Checker } from "../outbound/anthropic.ts";
 import { mapOf } from "../select/map.ts";
-import type { ReadingPlan, RepositoryMap, Snapshot } from "../types.ts";
+import type { AppRules, KnownRules, ReadingPlan, RepositoryMap, Snapshot } from "../types.ts";
 import { PLAN, type PlanAnswer } from "./answers.ts";
 import { shorten } from "./fact-text.ts";
 import { fenced, promptFrom } from "./prompt.ts";
 
-export const NO_RULES: ReadingPlan["appRules"] = {
-  access: { rules: [], hashes: {} },
-  sections: { rules: [], hashes: {} },
-};
+const NONE: KnownRules = { rules: [], hashes: {} };
+export const NO_RULES: AppRules = { access: NONE, sections: NONE, saving: NONE, existing: NONE };
 export const NO_PLAN: ReadingPlan = { product: "", shared: [], skip: [], appRules: NO_RULES };
 
 const MOST_ROUNDS = 3;

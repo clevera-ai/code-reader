@@ -16,7 +16,7 @@ export interface Fact {
   screen: string;
   /** Address pattern of the page, such as /clients/{id}; often empty. */
   route: string;
-  /** One plain sentence. */
+  /** One plain sentence that says what, and leaves who, on which plan and what must be true first to the fields below. */
   statement: string;
   steps: string[];
   /** Words on screen, exactly as written there. */
@@ -24,6 +24,8 @@ export interface Fact {
   values: { name: string; value: string }[];
   roles: string[];
   plans: string[];
+  /** What else must be true first, each in a few words: "The media path is set", "macOS or Linux". */
+  needs: string[];
   /** False when the code turns the feature off. */
   available: boolean;
   gate: "none" | "flag" | "plan" | "role" | "unknown";
@@ -81,6 +83,8 @@ export interface Snapshot {
   /** What happened to every other file, and why. */
   leftOut: { path: string; reason: LeftOutReason }[];
   secretsHidden: number;
+  /** The README and the like. Only asked what the app includes and what it doesn't (`read/what-exists.ts`). */
+  about: { path: string; text: string }[];
   /** Text on screen in the app's own language, by key; kept apart per app in a monorepo. */
   wording: Wording[];
   /** Project files such as package.json. Used here to find the apps and follow imports; no model ever gets them. */
@@ -134,23 +138,31 @@ export interface ReadingPlan {
   /** A file, or a folder with everything in it. */
   skip: { path: string; reason: string }[];
   /** Goes along with every unit too. */
-  appRules: { access: KnownRules; sections: KnownRules };
+  appRules: AppRules;
 }
 
-/**
- * What holds for the whole app, worked out once from all code that decides it (`read/app-rules.ts`): who may do what, and how
- * a customer gets to each part and what hides it.
- */
+/** What holds for the whole app, worked out once from all code that decides it. */
+export interface AppRules {
+  /** Who may do what (`read/app-rules.ts`). */
+  access: KnownRules;
+  /** How a customer gets to each part, and what hides it. */
+  sections: KnownRules;
+  /** Where the button is that keeps a change, when it isn't beside what was changed. */
+  saving: KnownRules;
+  /** Which roles, plans, teams, editions and modes a customer can really get, and which only the code names (`read/what-exists.ts`). */
+  existing: KnownRules;
+}
+
 export interface KnownRules {
   rules: AppRule[];
-  /** The code they were worked out from: path → hash. */
+  /** What they were worked out from, as path → hash, or for `existing` as what was looked up → hash of what was found. */
   hashes: Record<string, string>;
 }
 
 export interface AppRule {
-  /** An action, or a part of the app. */
+  /** An action, a part of the app, or a thing it may have. */
   what: string;
-  /** Who may do it, or how one gets there and when it is there. */
+  /** Who may do it, how one gets there, or whether it is there. */
   rule: string;
   files: string[];
 }
@@ -200,8 +212,8 @@ export interface Notes {
   plannedFiles: number;
   units: NotedUnit[];
   shared: string[];
-  /** Notes of an earlier version have none; they are then worked out in the next run that reads something. */
-  appRules?: ReadingPlan["appRules"];
+  /** Notes of an earlier version lack some; they are then worked out in the next run that reads something. */
+  appRules?: Partial<AppRules>;
   /** Where each fact comes from. */
   evidence: Record<string, Evidence>;
   /** Files and folders the plan decided hold nothing for customers, with the reason. */

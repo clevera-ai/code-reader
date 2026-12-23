@@ -2,9 +2,10 @@
  * The last step before anything leaves for Clevera: every new or changed text, and every "why", goes through the safety
  * check. A text that doesn't pass is written once more in plain words; when that doesn't pass either, it is held back.
  */
-import { checkFacts } from "../protect/safety-check.ts";
+import { checkFacts, type FactToCheck } from "../protect/safety-check.ts";
 import type { Fact, Result } from "../types.ts";
 import { isSameText } from "./fact-text.ts";
+import { withinLimits } from "./faults.ts";
 import type { Settled } from "./look-again.ts";
 import type { Reading } from "./reading.ts";
 import { writeSafely } from "./safe-words.ts";
@@ -27,6 +28,7 @@ const NO_FACT: Fact = {
   values: [],
   roles: [],
   plans: [],
+  needs: [],
 };
 
 export async function release(reading: Reading, settled: Settled): Promise<Released> {
@@ -44,7 +46,7 @@ export async function release(reading: Reading, settled: Settled): Promise<Relea
     absent: await safeReasons(reading, settled.absent),
   };
   for (const { id, change } of told) {
-    const text = safe.get(id);
+    const text = shortEnough(safe.get(id));
     const known = reading.known.get(id);
     if (change === "same" || (text && known && isSameText(known, text.fact))) released.same.push(id);
     else if (text) released.changes.push({ id, change, why: text.why, fact: text.fact });
@@ -59,4 +61,10 @@ async function safeReasons(reading: Reading, absent: Map<string, string>): Promi
   const texts = [...absent].map(([id, why]) => ({ id, fact: NO_FACT, why }));
   const { safe } = await checkFacts(texts, reading.snapshot);
   return texts.map(({ id, why }) => ({ id, why: safe.has(id) ? why : "" }));
+}
+
+/** Clevera takes no longer text. By now a fact that is too long was asked for three times, so this hardly ever happens. */
+function shortEnough(text: FactToCheck | undefined): FactToCheck | undefined {
+  const fact = text && withinLimits(text.fact);
+  return fact ? { ...text, fact } : undefined;
 }

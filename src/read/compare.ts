@@ -5,12 +5,12 @@
  */
 import type { NotedUnit } from "../types.ts";
 import {
-  type FactsAnswer,
-  FACTS,
   type Verdict,
   VERDICTS,
   type VerdictsAnswer,
+  type WrittenAnswer,
   type WrittenFact,
+  WRITTEN,
 } from "./answers.ts";
 import { isChangedLine } from "../update/diffs.ts";
 import { factLine, fenced, promptFrom, sharedFiles, shortNames, unitFiles } from "./prompt.ts";
@@ -135,15 +135,14 @@ function askForNew(reading: Reading, all: string[], shown: string[]): string {
 }
 
 /** The first look at files no known fact comes from. */
-export async function writeFacts(reading: Reading, unit: Look["unit"]): Promise<WrittenFact[]> {
-  const answer = await reading.reader.ask<FactsAnswer>({
+export async function writeFacts(reading: Reading, unit: Look["unit"]): Promise<WrittenAnswer> {
+  return reading.reader.ask<WrittenAnswer>({
     name: "write",
     rules: promptFrom("reader"),
     shared: sharedFiles(reading),
     code: unitFiles(reading, unit),
     ask: promptFrom("write"),
-    answer: FACTS,
+    answer: WRITTEN,
     effort: "medium",
   });
-  return answer.facts;
 }

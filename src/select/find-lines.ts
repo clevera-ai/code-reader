@@ -17,6 +17,9 @@ const LINES_OF_FILE = 120;
 const AROUND_USE = { before: 5, after: 5 };
 const DEFINES =
   /\b(?:function|func|fun|fn|def|class|module|interface|trait|enum|struct|type|const|let|var|val|final|static|case)\b/;
+/** It only says that the file uses the name; where and how is in another line. */
+const IMPORTS =
+  /^\s*(?:import|using|use|include|#include|@import|from|require\w*|export\s*[{*])\b|\bfrom\s+["']|\brequire\(|^\s*[\w$]+,?$/;
 
 export interface Place {
   path: string;
@@ -42,15 +45,15 @@ function codeNamesIn(text: string): string[] {
   );
 }
 
-/** Definitions first. */
+/** Definitions first, then files that use the name, then those that only bring it in. */
 function placesOf(wanted: string, snapshot: Snapshot, isShown: (path: string) => boolean): Place[] {
   if (wanted.length < SHORTEST_NAME) return [];
-  const found: (Place & { isDefinition: boolean })[] = [];
+  const found: (Place & { rank: number })[] = [];
   for (const { path, text } of snapshot.files.values()) {
     if (isShown(path)) continue;
     if (isCalled(path, wanted)) {
       const beginning = text.split("\n").slice(0, LINES_OF_FILE).join("\n");
-      found.push({ path, lines: beginning, isDefinition: true });
+      found.push({ path, lines: beginning, rank: 0 });
       continue;
     }
     if (!text.includes(wanted)) continue;
@@ -61,11 +64,12 @@ function placesOf(wanted: string, snapshot: Snapshot, isShown: (path: string) =>
     if (at.length === 0) continue;
     const definition = at.find((index) => isDefinition(lines[index], wanted));
     const { before, after } = definition === undefined ? AROUND_USE : AROUND_DEFINITION;
-    const line = definition ?? at[0];
+    const use = at.find((index) => !IMPORTS.test(lines[index]));
+    const line = definition ?? use ?? at[0];
     const excerpt = lines.slice(Math.max(0, line - before), line + after + 1).join("\n");
-    found.push({ path, lines: excerpt, isDefinition: definition !== undefined });
+    found.push({ path, lines: excerpt, rank: definition !== undefined ? 0 : use !== undefined ? 1 : 2 });
   }
-  found.sort((one, two) => Number(two.isDefinition) - Number(one.isDefinition));
+  found.sort((one, two) => one.rank - two.rank);
   return withinLimit([...textsNaming(wanted, snapshot), ...found.slice(0, MOST_PLACES)]);
 }
 

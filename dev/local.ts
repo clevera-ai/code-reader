@@ -1,10 +1,11 @@
 /**
- * A real reading of a clone on this computer, with your own AI keys. Nothing is sent to Clevera; the facts end in a folder.
+ * A real reading of a clone on this computer, with your own AI keys. Nothing is sent to Clevera; the facts and all answers of the models end in a folder.
  * This costs money: CAP_USD is the most it may cost (5 by default).
  *
  *   OPENAI_API_KEY=… ANTHROPIC_API_KEY=… node dev/local.ts <clone> <commit> <folder for the result> [<folder of an earlier one>]
  *
- * With an earlier result it is an update: only what changed since then is read.
+ * With an earlier result it is an update: only what changed since then is read. With ONLY=<folder>,<folder> only units with a
+ * file in one of these are read, to try something out; the rules of the app are still worked out from all of the code.
  */
 import { execFileSync } from "node:child_process";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -48,6 +49,16 @@ const access = {
 };
 const reader = new OpenAI(access);
 const checker = new Checker(access);
+// What the models answered, for finding out where something got lost.
+for (const model of [reader, checker]) {
+  const ask = model.ask.bind(model) as (question: { name?: string }) => Promise<unknown>;
+  const kept = async (question: { name?: string }) => {
+    const answer = await ask(question);
+    appendFileSync(join(folder, "answers.ndjson"), `${JSON.stringify({ name: question.name, answer })}\n`);
+    return answer;
+  };
+  model.ask = kept as typeof model.ask;
+}
 
 const { reading, resumed } = await startReading({
   limits,
@@ -61,6 +72,11 @@ const { reading, resumed } = await startReading({
   oldCode: before ? await readCommit(localArchive(clone), before.result.commit) : null,
   onProgress: (stage, done, total) => console.log(stage, done, total, `$${budget.spent.toFixed(3)}`),
 });
+const only = process.env.ONLY?.split(",") ?? [];
+for (const [id, { files }] of reading.units) {
+  const isWanted = only.length === 0 || files.some((file) => only.some((start) => file.startsWith(start)));
+  if (!isWanted) reading.units.delete(id);
+}
 await readCode(reading, budget);
 const result = await makeResult(reading, {
   kind: before ? "update" : "first",
@@ -73,6 +89,7 @@ const result = await makeResult(reading, {
 });
 writeFileSync(join(folder, "result.json"), JSON.stringify(result, null, 1));
 writeFileSync(join(folder, "facts.json"), JSON.stringify(factsAfter(before?.facts ?? [], result), null, 1));
+writeFileSync(join(folder, "app-rules.json"), JSON.stringify(reading.plan.appRules, null, 1));
 const { changes, same, absent, held, receipt } = result;
 console.log({
   changes: changes.length,

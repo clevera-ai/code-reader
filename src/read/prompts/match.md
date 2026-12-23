@@ -1,6 +1,6 @@
 Facts about an app were written from different parts of its code, so two of them may describe the same thing. For each new fact below there are some others that share words with it. Decide whether it describes the same thing as one of them.
 
-"The same thing" means a help article would need only one of the two: the same task, the same limit, the same message, the same setting, in the same place of the app. Two facts about different screens, different plans or different roles are two facts, even when their sentences look alike. A detail of a larger task is not the same thing as the task.
+"The same thing" means a help article would need only one of the two: the same task, the same limit, the same message, the same setting, in the same place of the app. Two facts about different screens, different plans or different roles are two facts, even when their sentences look alike. A detail of a larger task is not the same thing as the task. Another thing of the same kind, such as another app, language or provider that customers can choose, is another fact.
 
 For each new fact that does, return its name under "ref" and the name of the other one under "same_as", with a verdict:
 

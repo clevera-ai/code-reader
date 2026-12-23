@@ -5,14 +5,17 @@
  * is checked in the next run.
  */
 import { ModelError } from "../outbound/model-error.ts";
-import type { Fact } from "../types.ts";
 import { CHECK, type CheckAnswer } from "./answers.ts";
 import { newFactId, tidyFact } from "./fact-text.ts";
+import { putInto } from "./join-news.ts";
 import { askAgain } from "./look-again.ts";
+import { writeLostTasks } from "./lost-tasks.ts";
+import { tellsTasksOf } from "./main-tasks.ts";
 import { factLine, fenced, promptFrom, shortNames } from "./prompt.ts";
 import { type Claim, prove } from "./prove.ts";
+import { MOST_EVIDENCE_FILES } from "./read-unit.ts";
 import { currentText, plainFact, type Reading, tell, type ToldFact } from "./reading.ts";
-import { writeSafely } from "./safe-words.ts";
+import { makeSafe } from "./safe-words.ts";
 import { forEachTogether } from "./together.ts";
 
 const FACTS_AT_ONCE = 150;
@@ -35,16 +38,13 @@ export async function checkNewAndChanged(reading: Reading): Promise<void> {
       tell(reading, { id, fact: plainFact(known), change: "same", why: "", ...home, checked: false });
     }
   }
+  await makeSafe(reading);
+  await writeLostTasks(reading);
+  await makeSafe(reading);
   const unchecked = [...reading.told.values()].filter(({ checked }) => !checked);
-  const texts = unchecked.map(({ id, fact }) => ({ id, fact, why: "" }));
-  const safe = await writeSafely(reading, texts);
-  for (const told of unchecked) {
-    const text = safe.get(told.id);
-    if (text) told.fact = text.fact;
-    // It will not leave this run, so there is nothing to check.
-    else told.checked = true;
-  }
-  const parts = partsToCheck(unchecked.filter(({ id }) => safe.has(id)));
+  // One that is held will not leave this run, so there is nothing to check.
+  for (const told of unchecked) if (told.held.length > 0) told.checked = true;
+  const parts = partsToCheck(unchecked.filter(({ checked }) => !checked));
   let done = 0;
   reading.onProgress("checking", done, parts.length);
   await forEachTogether(parts, async (part) => {
@@ -100,11 +100,12 @@ async function checkPart(reading: Reading, part: Part): Promise<void> {
     throw error;
   }
   dropNew(reading, answer, names.idOf);
-  const tasks = answer.tasks.flatMap(({ fact, from }) => addTask(reading, fact, from.map(names.idOf)) ?? []);
+  const tasks = answer.tasks.flatMap((task) => addTask(reading, task, names.idOf) ?? []);
   const unanswered = await passOn(reading, answer, names.idOf);
   // Whoever wrote the tasks saw no code.
-  await forEachTogether(tasks, async (told) => {
+  await forEachTogether(tasks, async ({ told, replaced }) => {
     await prove(reading, told.unit, [{ told, question: ABOUT_A_TASK }]);
+    if (reading.told.has(told.id) && told.proven) replace(reading, replaced, told);
   });
   for (const id of part.ids) {
     const told = reading.told.get(id);
@@ -139,29 +140,50 @@ async function passOn(
   return unanswered;
 }
 
-/** Known facts are never dropped on the word of someone who doesn't see the code. */
+/**
+ * Known facts are never dropped on the word of someone who doesn't see the code. A main task goes only when the better fact
+ * tells it to its end.
+ */
 function dropNew(reading: Reading, answer: CheckAnswer, idOf: (ref: string) => string | undefined): void {
-  for (const { ref } of answer.drop) {
-    const id = idOf(ref);
-    if (id !== undefined && reading.told.get(id)?.change === "new") reading.told.delete(id);
+  for (const { ref, better } of answer.drop) {
+    const told = reading.told.get(idOf(ref) ?? "");
+    const kept = reading.told.get(idOf(better) ?? "");
+    if (told?.change !== "new" || told === kept) continue;
+    if (kept) replace(reading, [told], kept);
+    else if (told.tasks.length === 0) reading.told.delete(told.id);
   }
 }
 
+function replace(reading: Reading, facts: ToldFact[], by: ToldFact): void {
+  const others = facts.filter(
+    (told) =>
+      told !== by &&
+      told.change === "new" &&
+      reading.told.has(told.id) &&
+      tellsTasksOf(reading, by.fact, [told]),
+  );
+  putInto(reading, by, others);
+}
+
 /** A task across screens rests on everything the facts it was made from rest on. */
-function addTask(reading: Reading, written: Fact, from: (string | undefined)[]): ToldFact | null {
-  const sources = from
-    .map((id) => (id === undefined ? undefined : reading.told.get(id)))
-    .filter((told) => !!told);
+function addTask(
+  reading: Reading,
+  { fact: written, from, instead_of }: CheckAnswer["tasks"][number],
+  idOf: (ref: string) => string | undefined,
+): { told: ToldFact; replaced: ToldFact[] } | null {
+  const factsAt = (refs: string[]) =>
+    refs.map((ref) => reading.told.get(idOf(ref) ?? "")).filter((told) => told !== undefined);
+  const sources = factsAt(from);
   const fact = tidyFact({ ...written, kind: "task" });
   if (!fact || sources.length === 0) return null;
   // In an update, a task made of known facts was there all along.
   if (reading.hasOldCode && !sources.some(({ change }) => change === "new")) return null;
   const [{ unit }] = sources;
-  const files = [...new Set(sources.flatMap((told) => told.files))].slice(0, 12);
+  const files = [...new Set(sources.flatMap((told) => told.files))].slice(0, MOST_EVIDENCE_FILES);
   const also = [...new Set(sources.map((told) => told.unit))].filter((other) => other !== unit);
   const id = newFactId();
   tell(reading, { id, fact, change: "new", why: "", unit, files, also, checked: true });
-  return reading.told.get(id) ?? null;
+  return { told: reading.told.get(id)!, replaced: factsAt(instead_of) };
 }
 
 function othersText(reading: Reading, part: Part): string {

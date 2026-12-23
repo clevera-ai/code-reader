@@ -45,7 +45,7 @@ function askAbout(reading: Reading, id: string, group: Contested[]): Promise<boo
     .filter(({ addsToIt }) => addsToIt)
     .map(({ fresh }) => ({
       id,
-      question: `The same change also brought this: ${JSON.stringify(fresh.fact.statement)} Is it part of what this fact lists, so that the fact is incomplete without it? Then the verdict is "meaning", with it added.`,
+      question: `The same change also brought this: ${JSON.stringify(fresh.fact.statement)} Is it one more entry of what this fact lists, or a step or condition of what it tells, so that someone who follows it is misled without it? Then the verdict is "meaning", with it added. When it is a rule of its own, the verdict is "same"; it is told beside this one.`,
     }));
   return askAgain(reading, unit, [id], { files, questions });
 }

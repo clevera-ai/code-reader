@@ -1,6 +1,8 @@
 /** What may happen to a known fact in an update, with a reader whose answers are written here. */
+import { joinNews } from "../src/read/join-news.ts";
 import { matchNewFacts } from "../src/read/match-new.ts";
-import { type Reading, tell } from "../src/read/reading.ts";
+import { proveNewTexts } from "../src/read/prove.ts";
+import { keepKnownText, type Reading, tell } from "../src/read/reading.ts";
 import { weighChanges } from "../src/read/weigh-changes.ts";
 import { expect } from "./expect.ts";
 import { factSaying, makeReading } from "./make-reading.ts";
@@ -38,6 +40,70 @@ export async function checkUpdates(): Promise<void> {
   expect("a change that isn't worth an approval leaves the known fact as it was", saidIn(weighed), [
     ["fresh", "new", NEWS.statement],
     ["known", "same", KNOWN.statement],
+  ]);
+
+  await checkCorrections();
+
+  const checked = await readingWith({});
+  checked.unchecked.add("known");
+  tell(checked, {
+    id: "known",
+    fact: BOTH,
+    change: "meaning",
+    why: "",
+    unit: "unit",
+    files: [FILE],
+    checked: true,
+  });
+  keepKnownText(checked, checked.told.get("known")!);
+  expect(
+    "a fact that was checked stays checked when its old text comes back",
+    checked.told.get("known")!.checked,
+    true,
+  );
+}
+
+const LINE = 'if (name.length > 40) return "Too long";';
+const POLICY = factSaying("A refund is made only if the policy allows it, and the payment went through.");
+const SHORTER = factSaying("A refund is made for every seat if the payment went through.");
+const WHOLE = factSaying(
+  "A refund is made for every seat, only if the policy allows it and the payment went through.",
+);
+
+/** An approved fact keeps what no changed line made false; and news that a corrected fact tells don't come twice. */
+async function checkCorrections(): Promise<void> {
+  const correctedWith = async (answers: object[]) => {
+    const proof = { ref: "f1", decided_by: LINE, met_at: LINE, finished_by: { control: "", line: "" } };
+    const empty = { needs: [], way: [CHANGED_LINE], gone: [], result: "right", look_up: [], fact: [] };
+    const reading = await makeReading(
+      { [FILE]: LINE },
+      () => ({ proofs: [{ ...proof, ...empty, ...answers.shift() }] }),
+      { known: { known: POLICY }, diffs: { [FILE]: CHANGED_LINE } },
+    );
+    tell(reading, { id: "known", fact: SHORTER, change: "meaning", why: "", unit: "unit", files: [FILE] });
+    await proveNewTexts(reading);
+    return reading.told.get("known")!.fact.statement;
+  };
+  expect("a condition doesn't get lost in a correction", await correctedWith([{}, {}, {}]), POLICY.statement);
+  expect(
+    "it comes back in the corrected text",
+    await correctedWith([{}, { result: "fix", fact: [{ ...WHOLE, files: [FILE] }] }]),
+    WHOLE.statement,
+  );
+  const gone = [{ what: "only if the policy allows it", line: CHANGED_LINE }];
+  expect("or goes with the line that ended it", await correctedWith([{ gone }]), SHORTER.statement);
+  const way = ["type Refund = string;"];
+  expect(
+    "a correction without a way from the change is not made",
+    await correctedWith([{ way }, { way }, { way }]),
+    POLICY.statement,
+  );
+
+  const twice = await readingWith({ join: { covered: [{ ref: "f1", by: "k1" }], join: [] } });
+  tell(twice, { id: "known", fact: BOTH, change: "meaning", why: "", unit: "unit", files: [FILE] });
+  await joinNews(twice);
+  expect("news that a corrected fact tells already are dropped", saidIn(twice), [
+    ["known", "meaning", BOTH.statement],
   ]);
 }
 

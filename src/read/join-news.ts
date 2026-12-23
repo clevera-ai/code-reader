@@ -73,5 +73,6 @@ export function putInto(reading: Reading, first: ToldFact, others: ToldFact[]): 
   places.delete(first.unit);
   first.also = [...places];
   first.files = [...new Set([first, ...others].flatMap(({ files }) => files))].slice(0, MOST_EVIDENCE_FILES);
+  first.tasks = [...new Set([first, ...others].flatMap(({ tasks }) => tasks))];
   for (const { id } of others) reading.told.delete(id);
 }

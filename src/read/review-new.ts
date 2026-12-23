@@ -3,19 +3,25 @@
  * fact is exactly right is asked later, one by one (`prove.ts`).
  */
 import type { NotedUnit } from "../types.ts";
-import { REVIEW, type ReviewAnswer, type WrittenFact } from "./answers.ts";
-import { fenced, promptFrom, sharedFiles, shortNames, unitFiles } from "./prompt.ts";
+import { REVIEW, type ReviewAnswer, type WrittenAnswer, type WrittenFact } from "./answers.ts";
+import { factLine, fenced, promptFrom, sharedFiles, shortNames, unitFiles } from "./prompt.ts";
 import type { Reading } from "./reading.ts";
 
 export async function reviewNewFacts(
   reading: Reading,
   unit: Pick<NotedUnit, "id" | "files">,
-  written: WrittenFact[],
+  written: WrittenAnswer,
   alreadyKnown: string[],
-): Promise<WrittenFact[]> {
-  if (written.length === 0) return written;
-  const answer = await askForReview(reading, unit, written, alreadyKnown);
-  return [...corrected(written, answer), ...answer.add];
+): Promise<WrittenAnswer> {
+  const all = [...written.tasks.map(({ fact }) => fact), ...written.facts];
+  if (all.length === 0) return written;
+  const answer = await askForReview(reading, unit, all, alreadyKnown);
+  const { idOf } = shortNames(all.map((_, index) => String(index)));
+  const dropped = new Set(answer.drop.map(({ ref }) => all[Number(idOf(ref) ?? -1)]));
+  return {
+    tasks: [...written.tasks.filter(({ fact }) => !dropped.has(fact)), ...answer.tasks],
+    facts: [...written.facts.filter((fact) => !dropped.has(fact)), ...answer.facts],
+  };
 }
 
 function askForReview(
@@ -24,7 +30,8 @@ function askForReview(
   facts: WrittenFact[],
   alreadyKnown: string[],
 ): Promise<ReviewAnswer> {
-  const lines = facts.map((fact, index) => `f${index + 1}: ${JSON.stringify(fact)}`);
+  const { refOf } = shortNames(facts.map((_, index) => String(index)));
+  const lines = facts.map((fact, index) => factLine(refOf(String(index)), fact));
   const already =
     alreadyKnown.length === 0
       ? ""
@@ -38,17 +45,4 @@ function askForReview(
     answer: REVIEW,
     effort: "medium",
   });
-}
-
-/** The facts with the corrections in them. Names the model made up change nothing. */
-export function corrected(facts: WrittenFact[], answer: Omit<ReviewAnswer, "add">): WrittenFact[] {
-  const names = shortNames(facts.map((_, index) => String(index)));
-  const dropped = new Set(answer.drop.map(({ ref }) => names.idOf(ref)));
-  const fixed = new Map(answer.fix.map(({ ref, fact }) => [names.idOf(ref), fact]));
-  const kept: WrittenFact[] = [];
-  for (const [index, fact] of facts.entries()) {
-    const id = String(index);
-    if (!dropped.has(id)) kept.push(fixed.get(id) ?? fact);
-  }
-  return kept;
 }

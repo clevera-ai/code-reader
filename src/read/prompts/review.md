@@ -2,10 +2,10 @@ Another reader wrote these facts from the files above:
 
 {{facts}}
 
-Go through every form, menu item, button, command and message in the files, and compare:
+Go through every form, menu item, button, command and message in the files once more, and return only the changes, naming facts as above (f1, f2…):
 
-- add: what a customer would miss: a whole task, a limit, an error that stops them, a rule about who may do something, a warning before something is lost.
-- drop: what a help article would never say, and what another fact here says already.
-- fix: a fact that makes several points, or that starts a task and doesn't finish it.
+- "tasks": tasks a customer comes here to do and no fact tells from start to finish, written as the others are: "does", "control" (the text of the control that finishes it: Save, Create, Send, the switch itself when nothing needs saving, or the command) and "fact". Deleting something is a task too. One that a fact begins and doesn't finish is written whole here, and the other goes under "drop".
+- "facts": what else a customer would miss: a limit, an error that stops them, a rule about who may do something, a warning before something is lost. Few.
+- "drop": what a help article would never say, what no customer can get to, and what another fact here says already.
 {{already}}
-Return only the changes, naming facts as above (f1, f2…). Empty lists mean nothing is missing. Whether each fact is exactly right is checked later, so don't rewrite for that.
+Empty lists mean nothing is missing. Whether each fact is exactly right is checked later, so don't rewrite for that.

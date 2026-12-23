@@ -1,0 +1,41 @@
+/**
+ * A person approved every part of a known fact. When a change corrects one, a reader likes to write the whole fact anew, and a
+ * condition that is still right gets lost on the way. So our own code lists what the new text leaves out, and each of those parts
+ * needs the changed line that made it false; without one it has to come back.
+ */
+import type { Fact } from "../types.ts";
+import { isChangedLine } from "../update/diffs.ts";
+import type { Proof } from "./answers.ts";
+import { wordsOf } from "./likeness.ts";
+
+/** A part is still there when most of its words are, in any order. */
+const MOST_OF = 0.6;
+/** "cancel" and "cancelling" are one word here. */
+const SAME_BEGINNING = 5;
+const LISTS = ["steps", "values", "roles", "plans", "needs"] as const;
+
+/** The parts of the old text that the new one doesn't have any more, word for word as they were. */
+export function partsLeftOut(old: Fact, now: Fact): string[] {
+  const words = wordsOf(JSON.stringify([now.statement, now.labels, ...LISTS.map((list) => now[list])]));
+  const beginnings = new Set([...words].map(beginningOf));
+  const clauses = old.statement.split(/[,;:()–—]\s*|[.!?]\s+/).map((clause) => clause.replace(/[.!?]$/, ""));
+  const entries = LISTS.flatMap((list) =>
+    old[list].map((entry) => (typeof entry === "string" ? entry : `${entry.name}: ${entry.value}`)),
+  );
+  return [...clauses, ...entries].filter((part) => shareIn(beginnings, part) < MOST_OF);
+}
+
+/** Those of them that no changed line made false. */
+export function partsLostWithoutReason(old: Fact, now: Fact, { gone }: Proof, diffs: string[]): string[] {
+  const founded = gone.filter(({ line }) => isChangedLine(line, diffs));
+  const named = founded.map(({ what }) => new Set([...wordsOf(what)].map(beginningOf)));
+  return partsLeftOut(old, now).filter((part) => !named.some((words) => shareIn(words, part) >= MOST_OF));
+}
+
+const beginningOf = (word: string): string => word.slice(0, SAME_BEGINNING);
+
+function shareIn(beginnings: Set<string>, part: string): number {
+  const words = [...wordsOf(part)];
+  if (words.length === 0) return 1;
+  return words.filter((word) => beginnings.has(beginningOf(word))).length / words.length;
+}

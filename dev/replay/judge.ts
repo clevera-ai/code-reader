@@ -145,6 +145,7 @@ const factOf = (statement: string): Fact => ({
   values: [],
   roles: [],
   plans: [],
+  needs: [],
   available: true,
   gate: "none",
 });

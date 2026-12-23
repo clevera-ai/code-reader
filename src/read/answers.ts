@@ -32,6 +32,7 @@ const FACT = object({
   values: list(object({ name: text, value: text })),
   roles: list(text),
   plans: list(text),
+  needs: list(text),
   available: yesOrNo,
   gate: oneOf("none", "flag", "plan", "role", "unknown"),
   files: list(text),
@@ -39,6 +40,14 @@ const FACT = object({
 
 /** A fact as a model writes it: with the files it rests on, which stay in the run. */
 export type WrittenFact = Fact & { files: string[] };
+
+/** Something a customer comes to do, as a reader lists it: `control` finishes it. */
+export interface WrittenTask {
+  does: string;
+  control: string;
+  fact: WrittenFact;
+}
+const TASKS = list(object({ does: text, control: text, fact: FACT }));
 
 /** Known facts go to a model as `f1`, `f2`…; its answers use the same short names. */
 export type Verdict = "same" | "wording" | "meaning" | "absent";
@@ -56,10 +65,17 @@ export const PLAN = object({
   look_inside: list(text),
 });
 
-export interface FactsAnswer {
+/** Tasks come first, so that nothing else is written before they are all there. */
+export interface WrittenAnswer {
+  tasks: WrittenTask[];
   facts: WrittenFact[];
 }
-export const FACTS = object({ facts: list(FACT) });
+export const WRITTEN = object({ tasks: TASKS, facts: list(FACT) });
+
+export interface TasksAgainAnswer {
+  tasks: { ref: string; fact: WrittenFact }[];
+}
+export const TASKS_AGAIN = object({ tasks: list(object({ ref: text, fact: FACT })) });
 
 export interface VerdictsAnswer {
   known: { ref: string; verdict: Verdict; why: string; changed_line: string; now: WrittenFact[] }[];
@@ -104,14 +120,24 @@ export interface RulesAnswer {
 }
 export const RULES = object({ rules: list(object({ what: text, rule: text, files: list(text) })) });
 
+export interface ExistingAnswer {
+  things: { what: string; is_there: boolean; rule: string; files: string[] }[];
+  look_up: string[];
+}
+export const EXISTING = object({
+  things: list(object({ what: text, is_there: yesOrNo, rule: text, files: list(text) })),
+  look_up: list(text),
+});
+
 export interface RepeatsAnswer {
-  facts: { ref: string; same_as: string }[];
+  /** `lost`: what a customer would lose if only the other one were kept. */
+  facts: { ref: string; same_as: string; lost: string }[];
   better: { ref: string; fact: WrittenFact }[];
   conflicts: { refs: string[]; question: string }[];
 }
 /** Every fact gets an entry: a list of repeats only names those that caught the eye. */
 export const REPEATS = object({
-  facts: list(object({ ref: text, same_as: text })),
+  facts: list(object({ ref: text, same_as: text, lost: text })),
   better: list(object({ ref: text, fact: FACT })),
   conflicts: list(object({ refs: list(text), question: text })),
 });
@@ -121,8 +147,14 @@ export interface Proof {
   /** Lines of the code, copied. Those that aren't in it prove nothing. */
   decided_by: string;
   met_at: string;
-  /** `said`: the words of the fact that tell it. */
-  needs: { what: string; line: string; said: string }[];
+  /** Of a fact with steps: the control that finishes it. */
+  finished_by: { control: string; line: string };
+  /** They become the fact's `roles`, `plans` and `needs`. */
+  needs: { kind: "role" | "plan" | "need"; what: string; line: string }[];
+  /** In an update: the lines by which the change gets to a customer, from the changed one to what they meet. */
+  way: string[];
+  /** Of a corrected fact: what it doesn't say any more, with the changed line that made it false. */
+  gone: { what: string; line: string }[];
   result: "right" | "fix" | "drop" | "look_up";
   look_up: string[];
   fact: WrittenFact[];
@@ -136,7 +168,10 @@ export const PROOFS = object({
       ref: text,
       decided_by: text,
       met_at: text,
-      needs: list(object({ what: text, line: text, said: text })),
+      finished_by: object({ control: text, line: text }),
+      needs: list(object({ kind: oneOf("role", "plan", "need"), what: text, line: text })),
+      way: list(text),
+      gone: list(object({ what: text, line: text })),
       result: oneOf("right", "fix", "drop", "look_up"),
       look_up: list(text),
       fact: list(FACT),
@@ -154,14 +189,14 @@ export const JOINED = object({
 });
 
 export interface ReviewAnswer {
+  tasks: WrittenTask[];
+  facts: WrittenFact[];
   drop: { ref: string; why: string }[];
-  fix: { ref: string; fact: WrittenFact }[];
-  add: WrittenFact[];
 }
 export const REVIEW = object({
+  tasks: TASKS,
+  facts: list(FACT),
   drop: list(object({ ref: text, why: text })),
-  fix: list(object({ ref: text, fact: FACT })),
-  add: list(FACT),
 });
 
 export interface MatchesAnswer {
@@ -177,14 +212,14 @@ export interface AreasAnswer {
 export const AREAS = object({ place: list(object({ ref: text, area: text })) });
 
 export interface CheckAnswer {
-  drop: { ref: string; why: string }[];
+  drop: { ref: string; why: string; better: string }[];
   ask: { ref: string; question: string }[];
-  tasks: { fact: WrittenFact; from: string[] }[];
+  tasks: { fact: WrittenFact; from: string[]; instead_of: string[] }[];
 }
 export const CHECK = object({
-  drop: list(object({ ref: text, why: text })),
+  drop: list(object({ ref: text, why: text, better: text })),
   ask: list(object({ ref: text, question: text })),
-  tasks: list(object({ fact: FACT, from: list(text) })),
+  tasks: list(object({ fact: FACT, from: list(text), instead_of: list(text) })),
 });
 
 export interface EffectsAnswer {

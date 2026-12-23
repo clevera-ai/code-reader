@@ -77,6 +77,7 @@ const FACT: Fact = {
   values: [],
   roles: [],
   plans: [],
+  needs: [],
   available: true,
   gate: "none",
 };

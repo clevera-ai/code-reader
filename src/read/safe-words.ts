@@ -3,7 +3,7 @@
  * when that doesn't pass either, it may not leave.
  */
 import { checkFacts, type FactToCheck, type SafetyResult } from "../protect/safety-check.ts";
-import { REVIEW, type ReviewAnswer } from "./answers.ts";
+import { CORRECTIONS, type CorrectionsAnswer } from "./answers.ts";
 import { tidyFact } from "./fact-text.ts";
 import { factLine, fenced, promptFrom, shortNames } from "./prompt.ts";
 import { askSafely } from "./read-units.ts";
@@ -18,6 +18,20 @@ export async function writeSafely(reading: Reading, texts: FactToCheck[]): Promi
   const again = await askForPlainWords(reading, blocked);
   for (const [id, text] of (await splitBySafety(reading, again)).safe) safe.set(id, text);
   return safe;
+}
+
+/** Gives each new text words that may leave, before anyone else sees it, or marks it as one that may not. */
+export async function makeSafe(reading: Reading): Promise<void> {
+  const open = [...reading.told.values()].filter(({ checked, held }) => !checked && held.length === 0);
+  const texts = open.map(({ id, fact }) => ({ id, fact, why: "" }));
+  const safe = await writeSafely(reading, texts);
+  const blocked = texts.filter(({ id }) => !safe.has(id));
+  const reasons = blocked.length === 0 ? null : (await checkFacts(blocked, reading.snapshot)).blocked;
+  for (const told of open) {
+    const text = safe.get(told.id);
+    if (text) told.fact = text.fact;
+    else told.held = reasons?.get(told.id) ?? ["not in plain words"];
+  }
 }
 
 /** Splits texts into those that may leave and those that may not. A "why" that may not is dropped, not the fact with it. */
@@ -52,11 +66,11 @@ async function askForPlainWords(reading: Reading, blocked: FactToCheck[]): Promi
     await askSafely(reading, async () => {
       const names = shortNames(group.map(({ id }) => id));
       const lines = group.map(({ id, fact }) => factLine(names.refOf(id), fact));
-      const answer = await reading.reader.ask<ReviewAnswer>({
+      const answer = await reading.reader.ask<CorrectionsAnswer>({
         name: "reword",
         rules: promptFrom("reader"),
         ask: promptFrom("reword", { facts: fenced("facts", lines.join("\n")) }),
-        answer: REVIEW,
+        answer: CORRECTIONS,
         effort: "low",
       });
       for (const { ref, fact: written } of answer.fix) {

@@ -3,10 +3,11 @@
  * at once at the end, so a unit that fails halfway leaves nothing behind and is simply read again.
  */
 import type { NotedUnit } from "../types.ts";
-import type { WrittenFact } from "./answers.ts";
+import type { WrittenAnswer, WrittenFact, WrittenTask } from "./answers.ts";
 import { compareWithCode, type Judged, writeFacts } from "./compare.ts";
 import { isSameToReaders, newFactId, reworded, tidyFact, tidyWhy } from "./fact-text.ts";
 import { currentText, doubt, plainFact, type Reading, tell, type ToldFact } from "./reading.ts";
+import { remember } from "./main-tasks.ts";
 import { inPartsThatFit, type Part, partsOf } from "./parts.ts";
 import { reviewNewFacts } from "./review-new.ts";
 
@@ -17,10 +18,15 @@ export async function readUnit(reading: Reading, unit: NotedUnit): Promise<void>
   await inPartsThatFit(reading, async () => {
     const { judged, written } = await readParts(reading, unit, known);
     recordVerdicts(reading, unit, judged);
+    recordTasks(
+      reading,
+      unit,
+      written.tasks.filter(({ fact }) => isFromHere(reading, unit, fact)),
+    );
     recordNew(
       reading,
       unit,
-      written.filter((fact) => isFromHere(reading, unit, fact)),
+      written.facts.filter((fact) => isFromHere(reading, unit, fact)),
     );
     // Facts the model said nothing about are looked at again later in this run.
     for (const id of known) if (!judged.has(id)) reading.lookAgain.set(id, []);
@@ -30,20 +36,22 @@ export async function readUnit(reading: Reading, unit: NotedUnit): Promise<void>
 
 async function readParts(reading: Reading, unit: Part, known: string[]) {
   const judged = new Map<string, Judged>();
-  const written: WrittenFact[] = [];
+  const written: WrittenAnswer = { tasks: [], facts: [] };
   for (const part of partsOf(reading, unit)) {
     // A fact that one part doesn't show may be in the next.
     const open = known.filter((id) => (judged.get(id)?.verdict ?? "absent") === "absent");
-    let fresh: WrittenFact[];
+    let fresh: WrittenAnswer;
     if (open.length === 0) {
       fresh = await writeFacts(reading, part);
     } else {
       const result = await compareWithCode(reading, { unit: part, ids: open, wantNew: true });
       for (const [id, verdict] of result.verdicts) judged.set(id, verdict);
-      fresh = result.written;
+      fresh = { tasks: [], facts: result.written };
     }
     const texts = known.map((id) => currentText(reading, id)!.statement);
-    written.push(...(await reviewNewFacts(reading, part, fresh, texts)));
+    const reviewed = await reviewNewFacts(reading, part, fresh, texts);
+    written.tasks.push(...reviewed.tasks);
+    written.facts.push(...reviewed.facts);
   }
   return { judged, written };
 }
@@ -133,23 +141,25 @@ function changeAfter(before: ToldFact["change"], isOnlyWording: boolean): ToldFa
   return isOnlyWording && before !== "meaning" ? "wording" : "meaning";
 }
 
+function recordTasks(reading: Reading, unit: Pick<NotedUnit, "id" | "files">, written: WrittenTask[]): void {
+  for (const task of written) {
+    const files = evidenceFiles(reading, unit, task.fact.files);
+    const tasks = [remember(reading, task, unit.id, files)];
+    recordNew(reading, unit, [{ ...task.fact, kind: "task" }], { tasks });
+  }
+}
+
 export function recordNew(
   reading: Reading,
   unit: Pick<NotedUnit, "id" | "files">,
   written: WrittenFact[],
+  more: Partial<ToldFact> = {},
 ): void {
   for (const each of written) {
     const fact = tidyFact(each);
     if (!fact) continue;
     const files = evidenceFiles(reading, unit, each.files);
-    tell(reading, {
-      id: newFactId(),
-      fact,
-      change: "new",
-      why: "",
-      unit: unit.id,
-      files,
-    });
+    tell(reading, { id: newFactId(), fact, change: "new", why: "", unit: unit.id, files, ...more });
   }
 }
 
