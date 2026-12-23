@@ -19,6 +19,7 @@ const MOST_AREAS_SHOWN = 400;
 export async function placeAreas(reading: Reading): Promise<void> {
   const open = [...reading.told.values()].filter((told) => told.change === "new" && !told.placed);
   if (open.length === 0) return;
+  spellAlike(reading, open);
   const inUse = areasInUse(reading, open);
   const groups = new Map<string, ToldFact[]>();
   for (const told of open) {
@@ -37,6 +38,21 @@ export async function placeAreas(reading: Reading): Promise<void> {
     const isDone = await askSafely(reading, () => place(reading, inUse, groups, round));
     if (!isDone) for (const key of round) giveArea(groups.get(key)!, undefined);
   });
+}
+
+/** "Event Types" is "Event types" when most facts call it that, or a known one does. */
+function spellAlike(reading: Reading, open: ToldFact[]): void {
+  const spellings = new Map<string, Map<string, number>>();
+  const count = (area: string, weight: number) => {
+    const ofArea = spellings.get(area.toLowerCase()) ?? new Map<string, number>();
+    spellings.set(area.toLowerCase(), ofArea.set(area, (ofArea.get(area) ?? 0) + weight));
+  };
+  for (const { area } of reading.known.values()) count(area, open.length + 1);
+  for (const { fact } of reading.told.values()) count(fact.area, 1);
+  for (const told of open) {
+    const [[area]] = [...spellings.get(told.fact.area.toLowerCase())!].sort((one, two) => two[1] - one[1]);
+    told.fact = { ...told.fact, area };
+  }
 }
 
 function areasInUse(reading: Reading, open: ToldFact[]): Map<string, number> {

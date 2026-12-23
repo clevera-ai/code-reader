@@ -45,7 +45,8 @@ const access = {
   keys,
   budget,
   limits,
-  log: (line: object) => appendFileSync(join(folder, "calls.ndjson"), `${JSON.stringify(line)}\n`),
+  log: (line: object) =>
+    note("calls.ndjson", { ...line, after: Math.round((Date.now() - startedAt) / 1000) }),
 };
 function note(file: string, line: object): void {
   appendFileSync(join(folder, file), `${JSON.stringify(line)}\n`);
