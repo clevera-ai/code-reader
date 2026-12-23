@@ -20,6 +20,7 @@ const LEAST_LIKENESS = 0.3;
 /** Enough when the change also removes a number the fact states. */
 const LEAST_LIKENESS_WITH_NUMBER = 0.1;
 const SHORTEST_LABEL = 3;
+const LONGEST_LABEL = 60;
 /** Text as it stands in code: between quotes, or between > and <. */
 const TEXT_IN_CODE = /["'`>]([^"'`<>\n]{3,80})["'`<]/g;
 /** Text on screen as it stands in our own list of it: `team.invite = Invite people`. */
@@ -43,6 +44,9 @@ export async function findEffects(reading: Reading): Promise<void> {
   // Files are asked about together, because one often says what was taken away and another what came in its place.
   for (const together of groupsOf(pieces, ({ text }) => text.length, MOST_PIECE_CHARACTERS)) {
     const changes = together.map(({ text }) => text);
+    // No need to ask about these: they quote a text that the app doesn't show any more.
+    const outdated = factsQuoting(facts, goneFromApp(reading, changes));
+    for (const { id } of outdated) remember(reading, id, changes);
     const touched = new Set(
       together.flatMap(({ path, text }) => [
         // Whatever else is said about the part of the app this file belongs to.
@@ -50,7 +54,11 @@ export async function findEffects(reading: Reading): Promise<void> {
         ...candidates(facts, index, text),
       ]),
     );
-    for (const group of groupsOf([...touched], () => 1, FACTS_AT_ONCE))
+    for (const group of groupsOf(
+      [...touched].filter((fact) => !outdated.has(fact)),
+      () => 1,
+      FACTS_AT_ONCE,
+    ))
       suspicions.push({ changes, facts: group });
   }
   await forEachTogether(suspicions, async (suspicion) => {
@@ -77,17 +85,45 @@ export function piecesOf(diff: string): string[] {
   return groupsOf(lines, (line) => line.length + 1, MOST_PIECE_CHARACTERS).map((group) => group.join("\n"));
 }
 
+/** Texts that these changes took away, and that are nowhere in the code or among the texts on screen now. */
+function goneFromApp({ snapshot }: Reading, changes: string[]): string[] {
+  const texts = new Set(changes.flatMap((change) => textsIn(linesOf(change, "-"))));
+  const isLabel = (text: string) => /\p{L}{2,}\s+\p{L}{2,}/u.test(text) && text.length <= LONGEST_LABEL;
+  const isShown = (text: string) =>
+    [...snapshot.files.values()].some((file) => file.text.includes(text)) ||
+    snapshot.wording.some(({ texts: shown }) => [...shown.values()].some((each) => each.includes(text)));
+  return [...texts].filter((text) => isLabel(text) && !isShown(text));
+}
+
+/** "Live feeds" in a menu may be "Live Feeds" in a fact. */
+function factsQuoting(facts: KnownFact[], texts: string[]): Set<KnownFact> {
+  const wanted = texts.map((text) => text.toLowerCase());
+  return new Set(
+    facts.filter(({ statement, steps, screen, labels }) => {
+      const said = [statement, screen, ...steps, ...labels].join("\n").toLowerCase();
+      return wanted.some((text) => said.includes(text));
+    }),
+  );
+}
+
+const linesOf = (change: string, sign: "-" | "+"): string =>
+  changedText(
+    change
+      .split("\n")
+      .filter((line) => line.startsWith(sign))
+      .join("\n"),
+  );
+
+const textsIn = (code: string): string[] =>
+  [...code.matchAll(TEXT_IN_CODE), ...code.matchAll(TEXT_IN_LIST)].map(([, text]) => text);
+
 function candidates(facts: KnownFact[], index: LikenessIndex<KnownFact>, change: string): KnownFact[] {
-  const lines = change.split("\n");
-  const removed = changedText(lines.filter((line) => line.startsWith("-")).join("\n"));
-  const added = changedText(lines.filter((line) => line.startsWith("+")).join("\n"));
+  const removed = linesOf(change, "-");
+  const added = linesOf(change, "+");
   // Lines that were only added make new facts, but no old fact wrong.
   if (removed.trim() === "") return [];
   const isGone = (text: string) => removed.includes(text) && !added.includes(text);
-  const texts = [...removed.matchAll(TEXT_IN_CODE), ...removed.matchAll(TEXT_IN_LIST)].map(
-    ([, text]) => text,
-  );
-  const goneTexts = [...new Set(texts)].filter(isGone);
+  const goneTexts = [...new Set(textsIn(removed))].filter(isGone);
   const found = new Set<KnownFact>();
   for (const fact of facts) {
     const said = [fact.statement, ...fact.steps].join("\n");

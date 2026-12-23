@@ -57,7 +57,7 @@ export async function proveNewTexts(reading: Reading): Promise<void> {
 }
 
 function aboutChange({ why }: ToldFact): string {
-  return `This takes the place of a fact that a person approved, because: ${JSON.stringify(why)}. Drop it when the change didn't do that to what a customer meets. Fix only what is wrong about the change, and leave the rest as it stands.`;
+  return `This takes the place of a fact that a person approved, because: ${JSON.stringify(why)}. Drop it when the change didn't do that to what a customer meets. The person approved everything else in it: leave "needs" empty, copy each field as it stands, and correct only words that the change made wrong.`;
 }
 
 /** Claims about code of one unit. False: not all were answered, and those stay unproven. */
