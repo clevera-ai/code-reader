@@ -7,7 +7,7 @@
  */
 import type { LeftOutReason } from "../types.ts";
 import { appFinder, appsOf } from "./apps.ts";
-import { addTo } from "./lists.ts";
+import { addTo, groupBy } from "./lists.ts";
 
 const PART = /\.(?:tsx|jsx|vue|svelte)$/;
 /** In these folders the framework finds files by their place, unless they lie in a folder for parts. */
@@ -25,6 +25,8 @@ const EXPORTED =
 const INDEX = /(?:^|\/)index\.[cm]?[jt]s$/;
 const PASSED_ON = /\bexport\s+(?:type\s+)?(?:\*|\{(?:(?!\bas\b)[^}]){0,20000}\})\s*from\s*["'][^"'\n]+["']/g;
 const WORD = /[A-Za-z][\w-]*/g;
+/** With more than this share unused, the app loads its parts in a way we don't see, and all of them are read. */
+const MOST_UNUSED = 0.25;
 
 export function unusedParts(
   files: Map<string, string>,
@@ -38,7 +40,8 @@ export function unusedParts(
     const names = namesIn(path, text);
     if (names.length > 0) namesOf.set(path, names);
   }
-  const usedBy = whoNames(new Set([...namesOf.values()].flat()), files, manifests);
+  const appOf = appFinder(appsOf(manifests));
+  const usedBy = whoNames(new Set([...namesOf.values()].flat()), files, manifests, appOf);
 
   // What only an unused part uses is unused as well, so this is repeated until nothing new is found.
   const unused = new Map<string, LeftOutReason>();
@@ -50,6 +53,10 @@ export function unusedParts(
       );
       if (!isUsed) unused.set(path, "not used");
     }
+  }
+  for (const parts of groupBy(namesOf.keys(), appOf).values()) {
+    const share = parts.filter((path) => unused.has(path)).length / parts.length;
+    if (share > MOST_UNUSED) for (const path of parts) unused.delete(path);
   }
   return unused;
 }
@@ -78,8 +85,8 @@ function whoNames(
   names: Set<string>,
   files: Map<string, string>,
   manifests: Map<string, string>,
+  appOf: (path: string) => string,
 ): Map<string, string[]> {
-  const appOf = appFinder(appsOf(manifests));
   // What a package passes on is there for whoever installs it, also when it is only published by other means.
   const isPackage = (path: string) =>
     /"(?:exports|main|module|types|files|publishConfig)"\s*:/.test(
