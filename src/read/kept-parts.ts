@@ -32,6 +32,22 @@ export function partsLostWithoutReason(old: Fact, now: Fact, { gone }: Proof, di
   return partsLeftOut(old, now).filter((part) => !named.some((words) => shareIn(words, part) >= MOST_OF));
 }
 
+const numbersIn = (value: unknown): string[] => JSON.stringify(value).match(/\p{Nd}+/gu) ?? [];
+
+/** Numbers that this text has and none of the facts, or the other way round: those are limits that would get lost. */
+export function numbersThatDiffer(text: Fact, facts: Fact[]): { made: string[]; lost: string[] } {
+  const [mine, theirs] = [new Set(numbersIn(text)), new Set(facts.flatMap(numbersIn))];
+  const stated = facts.flatMap(({ statement, values, needs }) => numbersIn([statement, values, needs]));
+  return {
+    made: [...mine].filter((number) => !theirs.has(number)),
+    lost: stated.filter((number) => !mine.has(number)),
+  };
+}
+
+/** May this fact go, because the other one says all of it? A limit, a period or a price that only this one has keeps it. */
+export const saysAllOf = (text: Fact, fact: Fact): boolean =>
+  numbersThatDiffer(text, [fact]).lost.length === 0;
+
 const beginningOf = (word: string): string => word.slice(0, SAME_BEGINNING);
 
 function shareIn(beginnings: Set<string>, part: string): number {

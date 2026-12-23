@@ -22,8 +22,10 @@ export interface Judgement {
   isUsable: boolean;
 }
 
-/** What an update is held against. */
+/** What is known of the fact, and what an update is held against. */
 interface Before {
+  /** What finishes the main tasks that the fact tells, in the words of whoever listed them. */
+  controls: string[];
   /** The approved fact that this one corrects. */
   old: Fact | undefined;
   diffs: string[];
@@ -33,7 +35,7 @@ export function judgeProof(
   told: ToldFact,
   proof: Proof,
   shown: ShownText,
-  { old, diffs }: Before,
+  { controls, old, diffs }: Before,
 ): Judgement {
   const written = proof.result === "right" ? told.fact : tidied(proof.fact[0]);
   if (!written)
@@ -47,8 +49,8 @@ export function judgeProof(
     : { ...inPlace, ...whatItTakes(proof, shown) };
   const corrects = isKnown && diffs.length > 0 ? old : undefined;
   const grave = [
-    ...madeUpLines(proof, fact, shown),
-    ...(isKnown ? [] : unfinished(proof, fact)),
+    ...madeUpLines(proof, shown),
+    ...(isKnown ? [] : unfinished(proof, fact, controls, shown)),
     ...(told.tasks.length > 0 && (fact.kind !== "task" || fact.steps.length === 0)
       ? ["This is what tells customers how to do it: keep it a task, with all its steps."]
       : []),
@@ -70,19 +72,32 @@ function whatItTakes({ needs }: Proof, shown: ShownText): Pick<Fact, "roles" | "
   return { roles: named("role"), plans: named("plan"), needs: named("need") };
 }
 
-function madeUpLines({ decided_by, met_at, finished_by }: Proof, fact: Fact, shown: ShownText): string[] {
-  const lines = [decided_by, met_at, ...(fact.steps.length > 0 ? [finished_by.line] : [])];
-  const madeUp = lines.filter((line) => !shown.has(line)).map((line) => JSON.stringify(line));
+function madeUpLines({ decided_by, met_at }: Proof, shown: ShownText): string[] {
+  const madeUp = [decided_by, met_at].filter((line) => !shown.has(line)).map((line) => JSON.stringify(line));
   return madeUp.length === 0
     ? []
     : [`These lines are nowhere in the code you were shown: ${madeUp.join(" | ")}`];
 }
 
-function unfinished({ finished_by: { control } }: Proof, fact: Fact): string[] {
-  if (fact.steps.length === 0 || usesControl(fact, control)) return [];
-  return control.trim() === ""
-    ? ['"finished_by" is empty: name the control that finishes the steps.']
-    : [`No step uses ${JSON.stringify(control)}, which finishes it.`];
+/**
+ * The control has to be in the code and in a step. What comes after it may have no text there: the browser asks whether one is
+ * sure, a file is chosen, something is dropped. Then the control that whoever listed the task saw in the code will do.
+ */
+function unfinished(
+  { finished_by: { controls, line } }: Proof,
+  fact: Fact,
+  listed: string[],
+  shown: ShownText,
+): string[] {
+  if (fact.steps.length === 0) return [];
+  const named = controls.filter((control) => control.trim() !== "");
+  const isReal = (control: string) => usesControl(fact, [control]) && (shown.has(control) || shown.has(line));
+  if ((named.length > 0 ? named : listed).some(isReal)) return [];
+  if (named.length === 0) return ['"finished_by" is empty: name the control that finishes the steps.'];
+  const names = named.map((control) => JSON.stringify(control)).join(" or ");
+  return usesControl(fact, named)
+    ? [`Neither ${names} nor the line ${JSON.stringify(line)} is in the code you were shown.`]
+    : [`No step uses ${names}, which finishes it.`];
 }
 
 /** A type, a filter nothing uses or a description of a schema changes nothing for a customer. */

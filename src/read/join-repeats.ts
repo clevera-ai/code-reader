@@ -11,6 +11,7 @@ import type { Fact } from "../types.ts";
 import { tidyFact } from "./fact-text.ts";
 import { faultsIn } from "./faults.ts";
 import { putInto } from "./join-news.ts";
+import { numbersThatDiffer, saysAllOf } from "./kept-parts.ts";
 import { LikenessIndex, wordsOfFact } from "./likeness.ts";
 import { tellsTasksOf } from "./main-tasks.ts";
 import { factLine, fenced, promptFrom } from "./prompt.ts";
@@ -30,14 +31,15 @@ interface Conflict {
   question: string;
 }
 
-export async function joinRepeats(reading: Reading): Promise<void> {
+/** `known`: ids that were compared with each other before; only what came since is asked about. */
+export async function joinRepeats(reading: Reading, known = new Set<string>()): Promise<void> {
   // In an update there are few, and `join-news.ts` sees them all at once.
   if (reading.hasOldCode) return;
   const conflicts: Conflict[] = [];
   /** Pairs that were asked about already. */
   const seen = new Set<string>();
   for (let round = 1; round <= ROUNDS; round++) {
-    const questions = groupsOf(alikeFacts(reading, seen), (group) => group.length, FACTS_AT_ONCE);
+    const questions = groupsOf(alikeFacts(reading, seen, known), (group) => group.length, FACTS_AT_ONCE);
     await forEachTogether(questions, async (groups) => {
       conflicts.push(...(await joinGroups(reading, groups)));
     });
@@ -52,9 +54,11 @@ interface Pair {
 }
 
 /** Groups of facts that share many words. The closest pairs come first, so two that nearly say the same are always together. */
-function alikeFacts(reading: Reading, seen: Set<string>): ToldFact[][] {
+function alikeFacts(reading: Reading, seen: Set<string>, known: Set<string>): ToldFact[][] {
   const groupOf = new Map<ToldFact, ToldFact[]>();
-  const pairs = pairsAlike(reading).filter(({ one, other }) => !seen.has(`${one.id} ${other.id}`));
+  const pairs = pairsAlike(reading).filter(
+    ({ one, other }) => !seen.has(`${one.id} ${other.id}`) && !(known.has(one.id) && known.has(other.id)),
+  );
   for (const { one, other } of pairs.sort((first, second) => second.score - first.score)) {
     const [mine, others] = [groupOf.get(one) ?? [one], groupOf.get(other) ?? [other]];
     if (mine === others || mine.length + others.length > MOST_IN_A_GROUP) continue;
@@ -125,7 +129,9 @@ async function joinGroups(reading: Reading, groups: ToldFact[][]): Promise<Confl
       putInto(
         reading,
         first,
-        saysNoMore.filter((told) => tellsTasksOf(reading, first.fact, [told])),
+        saysNoMore.filter(
+          (told) => tellsTasksOf(reading, first.fact, [told]) && saysAllOf(first.fact, told.fact),
+        ),
       );
     }
   });
@@ -135,17 +141,19 @@ async function joinGroups(reading: Reading, groups: ToldFact[][]): Promise<Confl
 
 const losesSomething = ({ lost }: { lost: string }): boolean => lost.trim() !== "";
 
-const numbersIn = (fact: Fact): string[] => JSON.stringify(fact).match(/\p{Nd}+/gu) ?? [];
-
 /**
  * May this text take the place of all these facts? Each of them was proven, so it needs no proof of its own as long as it
- * brings nothing new: no other number, no fewer steps, no end before theirs. Otherwise all of them stay.
+ * brings nothing new: no other number, none missing, no fewer steps, no end before theirs. Otherwise all of them stay.
  */
 function isWhole(reading: Reading, text: Fact, facts: ToldFact[]): boolean {
-  const known = new Set(facts.flatMap(({ fact }) => numbersIn(fact)));
+  const { made, lost } = numbersThatDiffer(
+    text,
+    facts.map(({ fact }) => fact),
+  );
   return (
     faultsIn(text).length === 0 &&
-    numbersIn(text).every((number) => known.has(number)) &&
+    made.length === 0 &&
+    lost.length === 0 &&
     text.steps.length >= facts[0].fact.steps.length &&
     tellsTasksOf(reading, text, facts)
   );

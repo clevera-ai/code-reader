@@ -144,7 +144,7 @@ export function proofsOf(texts: string[], ask: string, random: () => number, hab
   return factsIn(ask).map(({ ref, fact }) => {
     const sentence = sentenceOf(fact.statement) ?? "";
     const proof = (result: string, line: string, more = {}) => {
-      const finished_by = { control: CONTROL, line };
+      const finished_by = { controls: [CONTROL], line };
       const changed = changedLineWith(change, [sentence, ...renames(change).flat()]);
       const way = changed === "" ? [] : [changed];
       const empty = { needs: [], way, gone: [], look_up: [], fact: [] };

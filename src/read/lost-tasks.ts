@@ -70,13 +70,13 @@ async function writeAgain(reading: Reading, lost: Lost[], areChecked: boolean): 
 }
 
 async function ask(reading: Reading, unit: { id: string; files: string[] }, lost: Lost[]) {
-  const lines = lost.map(({ task: { does, control }, held }, index) => {
+  const lines = lost.map(({ task: { does, controls }, held }, index) => {
     const reasons = held?.held.join(", ") ?? "";
     const problem =
       reasons === ""
         ? ""
         : `It had something in it that must not be shown (${reasons}). Use a customer's words.`;
-    return `t${index + 1}: ${JSON.stringify({ does, control, problem })}`;
+    return `t${index + 1}: ${JSON.stringify({ does, controls, problem })}`;
   });
   const size = unit.files.reduce((sum, path) => sum + (reading.snapshot.files.get(path)?.tokens ?? 0), 0);
   const files = lost.flatMap(({ task }) => task.files);

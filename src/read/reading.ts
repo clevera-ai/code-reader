@@ -36,8 +36,8 @@ export interface MainTask {
   id: string;
   /** In a few words, such as "Invite a teammate". */
   does: string;
-  /** The text of the control that finishes it, such as "Send". */
-  control: string;
+  /** The text of the control that finishes it, such as "Send"; several when any of them does. */
+  controls: string[];
   unit: string;
   files: string[];
 }

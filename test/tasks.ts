@@ -59,6 +59,40 @@ export async function checkTasks(): Promise<void> {
     await joined({ ...both, steps: halfway.steps }),
     [INVITE.statement, drag.statement],
   );
+  await checkNumbers();
+  await checkEndings();
+}
+
+/** A limit with its number is never dropped as a repeat of a fact without it. */
+async function checkNumbers(): Promise<void> {
+  const week = factSaying("The invitation to the team expires after 7 days.");
+  const vague = factSaying("The invitation to the team expires.");
+  const reading = await readingWith({
+    repeats: {
+      facts: [
+        { ref: "f1", same_as: "", lost: "" },
+        { ref: "f2", same_as: "f1", lost: "" },
+      ],
+      better: [],
+      conflicts: [],
+    },
+  });
+  for (const [id, fact] of Object.entries({ vague, week }))
+    tell(reading, { id, fact, change: "new", why: "", unit: "unit", files: [PAGE], proven: true });
+  await joinRepeats(reading);
+  expect("a fact with a number of its own stays", saidIn(reading), [vague.statement, week.statement]);
+}
+
+/** The browser asks whether one is sure, and nobody finds that button in the code. */
+async function checkEndings(): Promise<void> {
+  const confirmed = { ...INVITE, steps: [...INVITE.steps, "Confirm it."] };
+  const written = { write_again: { tasks: [{ ref: "t1", fact: { ...confirmed, files: [PAGE] } }] } };
+  const asked = await readingWith({ ...written, prove: proofWith("") });
+  await writeLostTasks(asked);
+  expect("a task may end with a question of the browser", saidIn(asked), [INVITE.statement]);
+  const madeUp = await readingWith({ ...written, prove: proofWith("Confirm it", "nowhere") });
+  await writeLostTasks(madeUp);
+  expect("but not with a button that isn't in the code", saidIn(madeUp), []);
 }
 
 function checkTexts(): void {
@@ -73,8 +107,8 @@ function checkTexts(): void {
   expect("a label may end with dots", faults({ labels: ["Rename…"] }), 0);
 }
 
-function proofWith(control: string): object {
-  const finished_by = { control, line: LINE };
+function proofWith(control: string, line = LINE): object {
+  const finished_by = { controls: [control], line };
   const empty = { needs: [], way: [], gone: [], look_up: [], fact: [] };
   return { proofs: [{ ref: "f1", decided_by: LINE, met_at: LINE, finished_by, result: "right", ...empty }] };
 }
@@ -86,7 +120,7 @@ async function readingWith(answers: Record<string, unknown>): Promise<Reading> {
   const task = {
     id: "task",
     does: "Invite someone",
-    control: "Send invitation",
+    controls: ["Send invitation"],
     unit: "unit",
     files: [PAGE],
   };

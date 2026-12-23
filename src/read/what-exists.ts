@@ -99,6 +99,7 @@ function ask(
       last: isLast ? promptFrom("existing-last") : "",
     }),
     answer: EXISTING,
-    effort: "high",
+    // To name what to look for takes less thought than to decide, and everything waits for this.
+    effort: found.size === 0 ? "medium" : "high",
   });
 }

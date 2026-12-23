@@ -41,13 +41,13 @@ const FACT = object({
 /** A fact as a model writes it: with the files it rests on, which stay in the run. */
 export type WrittenFact = Fact & { files: string[] };
 
-/** Something a customer comes to do, as a reader lists it: `control` finishes it. */
+/** Something a customer comes to do, as a reader lists it: one of `controls` finishes it. */
 export interface WrittenTask {
   does: string;
-  control: string;
+  controls: string[];
   fact: WrittenFact;
 }
-const TASKS = list(object({ does: text, control: text, fact: FACT }));
+const TASKS = list(object({ does: text, controls: list(text), fact: FACT }));
 
 /** Known facts go to a model as `f1`, `f2`…; its answers use the same short names. */
 export type Verdict = "same" | "wording" | "meaning" | "absent";
@@ -148,7 +148,7 @@ export interface Proof {
   decided_by: string;
   met_at: string;
   /** Of a fact with steps: the control that finishes it. */
-  finished_by: { control: string; line: string };
+  finished_by: { controls: string[]; line: string };
   /** They become the fact's `roles`, `plans` and `needs`. */
   needs: { kind: "role" | "plan" | "need"; what: string; line: string }[];
   /** In an update: the lines by which the change gets to a customer, from the changed one to what they meet. */
@@ -168,7 +168,7 @@ export const PROOFS = object({
       ref: text,
       decided_by: text,
       met_at: text,
-      finished_by: object({ control: text, line: text }),
+      finished_by: object({ controls: list(text), line: text }),
       needs: list(object({ kind: oneOf("role", "plan", "need"), what: text, line: text })),
       way: list(text),
       gone: list(object({ what: text, line: text })),

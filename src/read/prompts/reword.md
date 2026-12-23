@@ -2,4 +2,4 @@ These facts about an app were held back by an automatic check, because each has 
 
 {{facts}}
 
-Write each one again so that it says the same to a customer in plain words, without that. When only an entry under "values", "labels", "roles", "plans" or "needs" has it, leave out that entry. Keep every number, step and on-screen label that a customer sees. Under "fix", give each corrected fact with its name (f1, f2…); leave out a fact that says nothing useful once that is gone. Leave "drop" empty.
+Write each one again so that it says the same to a customer in plain words, without that. When only an entry under "values", "labels", "roles", "plans" or "needs" has it, leave out that entry. Keep every number, step and on-screen label that a customer sees. Under "fix", give each corrected fact with its name (f1, f2…); leave out a fact that says nothing useful once that is gone, such as a step that doesn't name its command, address or setting any more. Leave "drop" empty.

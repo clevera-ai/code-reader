@@ -34,7 +34,7 @@ const NO_FACT: Fact = {
 export async function release(reading: Reading, settled: Settled): Promise<Released> {
   const told = [...reading.told.values()];
   const texts = told
-    .filter(({ change }) => change !== "same")
+    .filter(({ change, held }) => change !== "same" && held.length === 0)
     .map(({ id, fact, why }) => ({ id, fact, why }));
   const safe = await writeSafely(reading, texts);
 

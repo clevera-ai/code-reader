@@ -202,12 +202,13 @@ function settle(
       continue;
     }
     const { fact, objections, isUsable } = judgeProof(told, proof, shown, {
+      controls: told.tasks.flatMap((id) => reading.tasks.get(id)?.controls ?? []),
       old: reading.known.get(told.id),
       diffs,
     });
     if (fact) told.fact = fact;
     told.proven = objections.length === 0 || (next.isLast && isUsable);
-    if (told.proven) finishTasks(reading, told, proof.finished_by.control);
+    if (told.proven) finishTasks(reading, told, proof.finished_by.controls);
     else next.notes.set(told.id, objections.join(" "));
   }
 }
@@ -219,10 +220,10 @@ function drop(reading: Reading, told: ToldFact): void {
 }
 
 /** Now it is sure which control finishes them. */
-function finishTasks(reading: Reading, { tasks }: ToldFact, control: string): void {
+function finishTasks(reading: Reading, { tasks }: ToldFact, controls: string[]): void {
   for (const id of tasks) {
     const task = reading.tasks.get(id);
-    if (task && control !== "") task.control = control;
+    if (task && controls.length > 0) task.controls = controls;
   }
 }
 

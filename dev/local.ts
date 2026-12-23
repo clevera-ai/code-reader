@@ -47,6 +47,10 @@ const access = {
   limits,
   log: (line: object) => appendFileSync(join(folder, "calls.ndjson"), `${JSON.stringify(line)}\n`),
 };
+function note(file: string, line: object): void {
+  appendFileSync(join(folder, file), `${JSON.stringify(line)}\n`);
+}
+
 const reader = new OpenAI(access);
 const checker = new Checker(access);
 // What the models answered, for finding out where something got lost.
@@ -54,7 +58,7 @@ for (const model of [reader, checker]) {
   const ask = model.ask.bind(model) as (question: { name?: string }) => Promise<unknown>;
   const kept = async (question: { name?: string }) => {
     const answer = await ask(question);
-    appendFileSync(join(folder, "answers.ndjson"), `${JSON.stringify({ name: question.name, answer })}\n`);
+    note("answers.ndjson", { name: question.name, answer });
     return answer;
   };
   model.ask = kept as typeof model.ask;
@@ -77,7 +81,25 @@ for (const [id, { files }] of reading.units) {
   const isWanted = only.length === 0 || files.some((file) => only.some((start) => file.startsWith(start)));
   if (!isWanted) reading.units.delete(id);
 }
+const removed = reading.told.delete.bind(reading.told);
+reading.told.delete = (id) => {
+  const told = reading.told.get(id);
+  // The two functions behind it say why.
+  const by = new Error().stack
+    ?.split("\n")
+    .slice(2, 4)
+    .join(" ")
+    .match(/at (?:async )?(\S+) /g);
+  const tasks = told?.tasks.map((task) => reading.tasks.get(task));
+  if (told) note("dropped.ndjson", { by, tasks, statement: told.fact.statement, steps: told.fact.steps });
+  return removed(id);
+};
 await readCode(reading, budget);
+const tellers = [...reading.told.values()].filter(({ held }) => held.length === 0);
+for (const { id, fact, held } of reading.told.values())
+  if (held.length > 0) note("held.ndjson", { id, held, fact });
+for (const task of reading.tasks.values())
+  note("tasks.ndjson", { ...task, isTold: tellers.some(({ tasks }) => tasks.includes(task.id)) });
 const result = await makeResult(reading, {
   kind: before ? "update" : "first",
   resumed,

@@ -48,8 +48,10 @@ export async function readCode(reading: Reading, budget: Budget): Promise<void> 
 
   // The second model looks at what is left, and what it asks and proposes is held against the code once more.
   await placeAreas(reading);
+  const compared = new Set(reading.told.keys());
   await checkNewAndChanged(reading);
   await writeLostTasks(reading, true);
+  await joinRepeats(reading, compared);
   await proveNewTexts(reading);
   await matchNewFacts(reading);
   await settleDoubts(reading);

@@ -14,6 +14,20 @@ const LIMIT = factSaying("A team has up to 5 seats.");
 const LONGER = factSaying("On Pro, a team has up to 5 seats.");
 
 export async function checkProof(): Promise<void> {
+  const menu = new ShownText([
+    `<div v-if="mayEdit">\n  <hr>\n  <Item @click="remove">Delete it</Item>\n</div>`,
+  ]);
+  expect(
+    "a button copied with the condition around it is there",
+    menu.has('<Item v-if="mayEdit" @click="remove">Delete it</Item>'),
+    true,
+  );
+  expect(
+    "with another condition it isn't",
+    menu.has('<Item v-if="isOwner" @click="remove">Delete it'),
+    false,
+  );
+
   const shown = new ShownText(["if (used >= 5)\n  refuse();", 'name("a \\"b\\"")']);
   expect("a line is found whatever its spaces", shown.has("if (used >=5) refuse();"), true);
   expect("lines may be left out in between", shown.has('if (used >= 5)\nname("a "b"")'), true);
@@ -95,7 +109,7 @@ async function readingAfter(
         ref: "f1",
         decided_by: LINE,
         met_at: LINE,
-        finished_by: { control: "", line: "" },
+        finished_by: { controls: [], line: "" },
         needs: [],
         way: [],
         gone: [],

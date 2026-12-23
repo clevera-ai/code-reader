@@ -5,6 +5,7 @@
 import { checkFacts, type FactToCheck, type SafetyResult } from "../protect/safety-check.ts";
 import { CORRECTIONS, type CorrectionsAnswer } from "./answers.ts";
 import { tidyFact } from "./fact-text.ts";
+import { tellsTasksOf } from "./main-tasks.ts";
 import { factLine, fenced, promptFrom, shortNames } from "./prompt.ts";
 import { askSafely } from "./read-units.ts";
 import type { Reading } from "./reading.ts";
@@ -29,7 +30,9 @@ export async function makeSafe(reading: Reading): Promise<void> {
   const reasons = blocked.length === 0 ? null : (await checkFacts(blocked, reading.snapshot)).blocked;
   for (const told of open) {
     const text = safe.get(told.id);
-    if (text) told.fact = text.fact;
+    // A task that no longer names its command, address or button is of no use to anyone.
+    const isReworded = JSON.stringify(text?.fact.steps) !== JSON.stringify(told.fact.steps);
+    if (text && (!isReworded || tellsTasksOf(reading, text.fact, [told]))) told.fact = text.fact;
     else told.held = reasons?.get(told.id) ?? ["not in plain words"];
   }
 }

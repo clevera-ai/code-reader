@@ -77,7 +77,7 @@ const WHOLE = factSaying(
 /** An approved fact keeps what no changed line made false; and news that a corrected fact tells don't come twice. */
 async function checkCorrections(): Promise<void> {
   const correctedWith = async (answers: object[]) => {
-    const proof = { ref: "f1", decided_by: LINE, met_at: LINE, finished_by: { control: "", line: "" } };
+    const proof = { ref: "f1", decided_by: LINE, met_at: LINE, finished_by: { controls: [], line: "" } };
     const empty = { needs: [], way: [CHANGED_LINE], gone: [], result: "right", look_up: [], fact: [] };
     const reading = await makeReading(
       { [FILE]: LINE },

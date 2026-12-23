@@ -11,12 +11,18 @@ import type { Reading, ToldFact } from "./reading.ts";
 /** Gives back the id under which the task is remembered. */
 export function remember(
   reading: Reading,
-  { does, control }: WrittenTask,
+  { does, controls }: WrittenTask,
   unit: string,
   files: string[],
 ): string {
   const id = randomBytes(6).toString("hex");
-  reading.tasks.set(id, { id, does, control, unit, files });
+  reading.tasks.set(id, {
+    id,
+    does,
+    controls: controls.filter((control) => control.trim() !== ""),
+    unit,
+    files,
+  });
   return id;
 }
 
@@ -26,8 +32,11 @@ const plain = (text: string): string =>
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 
-/** Does one of the steps use this control? */
-export function usesControl({ steps }: Fact, control: string): boolean {
+/** Does one of the steps use one of these controls? */
+export const usesControl = (fact: Fact, controls: string[]): boolean =>
+  controls.some((control) => usesOne(fact, control));
+
+function usesOne({ steps }: Fact, control: string): boolean {
   const wanted = plain(control);
   // A control without letters is an icon such as "+", and only its signs can be compared.
   if (wanted === "") return control.trim() !== "" && steps.some((step) => step.includes(control.trim()));
@@ -36,6 +45,6 @@ export function usesControl({ steps }: Fact, control: string): boolean {
 
 /** May this text stand for the tasks of all these facts? Only when it goes to the end of each. */
 export function tellsTasksOf(reading: Reading, text: Fact, facts: ToldFact[]): boolean {
-  const controls = facts.flatMap(({ tasks }) => tasks.map((id) => reading.tasks.get(id)?.control ?? ""));
-  return controls.every((control) => control === "" || usesControl(text, control));
+  const tasks = facts.flatMap((told) => told.tasks.flatMap((id) => reading.tasks.get(id) ?? []));
+  return tasks.every(({ controls }) => controls.length === 0 || usesControl(text, controls));
 }

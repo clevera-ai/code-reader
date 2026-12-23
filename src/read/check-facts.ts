@@ -8,6 +8,7 @@ import { ModelError } from "../outbound/model-error.ts";
 import { CHECK, type CheckAnswer } from "./answers.ts";
 import { newFactId, tidyFact } from "./fact-text.ts";
 import { putInto } from "./join-news.ts";
+import { saysAllOf } from "./kept-parts.ts";
 import { askAgain } from "./look-again.ts";
 import { writeLostTasks } from "./lost-tasks.ts";
 import { tellsTasksOf } from "./main-tasks.ts";
@@ -160,7 +161,8 @@ function replace(reading: Reading, facts: ToldFact[], by: ToldFact): void {
       told !== by &&
       told.change === "new" &&
       reading.told.has(told.id) &&
-      tellsTasksOf(reading, by.fact, [told]),
+      tellsTasksOf(reading, by.fact, [told]) &&
+      saysAllOf(by.fact, told.fact),
   );
   putInto(reading, by, others);
 }

@@ -77,5 +77,5 @@ export const CONTROL = "Save";
 
 export function taskAbout<Written extends { statement: string }>(fact: Written) {
   const steps = ["Open the screen.", `Click ${CONTROL}.`];
-  return { does: sentenceOf(fact.statement)!, control: CONTROL, fact: { ...fact, kind: "task", steps } };
+  return { does: sentenceOf(fact.statement)!, controls: [CONTROL], fact: { ...fact, kind: "task", steps } };
 }

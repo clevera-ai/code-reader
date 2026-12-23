@@ -5,6 +5,7 @@
 import { JOINED, type JoinedAnswer } from "./answers.ts";
 import { tidyFact } from "./fact-text.ts";
 import { factLine, fenced, promptFrom } from "./prompt.ts";
+import { saysAllOf } from "./kept-parts.ts";
 import { MOST_EVIDENCE_FILES } from "./read-unit.ts";
 import { askSafely } from "./read-units.ts";
 import type { Reading, ToldFact } from "./reading.ts";
@@ -54,13 +55,13 @@ export async function joinGroup(reading: Reading, group: ToldFact[], corrected: 
   for (const { ref, by } of answer.covered) {
     const news = newsAt(ref);
     const known = by.startsWith("k") ? named.get(by) : undefined;
-    if (news && known) putInto(reading, known, [news]);
+    if (news && known && saysAllOf(known.fact, news.fact)) putInto(reading, known, [news]);
   }
   for (const { refs, fact: written } of answer.join) {
     const parts = [...new Set(refs)].map(newsAt).filter((told) => told !== undefined);
     const present = parts.filter(({ id }) => reading.told.has(id));
     const fact = tidyFact(written);
-    if (!fact || present.length < 2) continue;
+    if (!fact || present.length < 2 || !present.every((told) => saysAllOf(fact, told.fact))) continue;
     const [first, ...others] = present;
     first.fact = fact;
     putInto(reading, first, others);
