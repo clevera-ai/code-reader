@@ -82,7 +82,7 @@ The questions are Markdown files in [`src/read/prompts/`](../src/read/prompts). 
 
 [`proof-check.ts`](../src/read/proof-check.ts) looks up each line in the code we showed ([`quotes.ts`](../src/read/quotes.ts)) and tells the model what is wrong. [`faults.ts`](../src/read/faults.ts) finds texts nobody could read: too long, with a placeholder, with pieces of JSON. They are written again, never cut off. When the deciding line is somewhere else, the model names what to search for, and [`select/find-lines.ts`](../src/select/find-lines.ts) finds it for the next round. After three rounds, a new fact without proof is dropped.
 
-Two things are easily passed over, so our own code points them out ([`evidence-checks.ts`](../src/read/evidence-checks.ts)): a condition around the quoted control that the model said nothing about, and a line that stands only in a description of the API, which may be older than the code.
+Two things are easily passed over, so our own code points them out ([`evidence-checks.ts`](../src/read/evidence-checks.ts)): a condition around a quoted control that the model said nothing about, up to the page that shows it ([`shown-by.ts`](../src/read/shown-by.ts)), and a line that stands only in a description of the API, which may be older than the code.
 
 A correction of a fact you approved has to keep everything that no changed line made false. [`kept-parts.ts`](../src/read/kept-parts.ts) lists what the new text leaves out, and each of those parts needs the line that ended it. Without one, your text stays. Nor does a fact go as a repeat of another one while it has a number that the other one lacks: a limit, a period or a price would be lost.
 

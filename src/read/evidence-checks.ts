@@ -6,9 +6,8 @@
  */
 import type { Snapshot, SourceFile } from "../types.ts";
 import type { Proof } from "./answers.ts";
+import { onlyPlaceOf, type Place, SCREEN_FILE } from "./shown-by.ts";
 
-/** Files that lay out a screen, where a condition stands around what it hides. */
-const SCREEN_FILE = /\.(?:vue|svelte|astro|tsx|jsx|html|erb|haml|twig|hbs|ejs|cshtml|razor|blade\.php)$/i;
 /** `v-if="…"`, `{isOwner && (`, `{isOwner ? (`, `@if (…)`, `@can(…)`, `{#if …}`, `{% if … %}`, `<% if … %>` */
 const CONDITIONS = [
   /\bv-(?:else-)?(?:if|show)="([^"]+)"/g,
@@ -20,6 +19,8 @@ const CONDITIONS = [
 ];
 const MOST_TOLD = 4;
 const LINES_OF_A_TAG = 12;
+/** From a button to the page it is on. */
+const MOST_LEVELS_UP = 4;
 /** A document that describes an API. */
 const DESCRIBES_API = /^\s*\{?\s*["']?(?:openapi|swagger)["']?\s*:/m;
 const START_OF_FILE = 400;
@@ -30,12 +31,18 @@ const indentOf = (line: string): number => line.length - line.trimStart().length
 /** In words for the reader; empty when nothing was passed over. `files`: those the fact rests on. */
 export function passedOver(proof: Proof, files: string[], snapshot: Snapshot): string[] {
   const sources = files.flatMap((path) => snapshot.files.get(path) ?? []);
-  return [...unmentionedConditions(proof, sources), ...onlyDescribed(proof, snapshot)];
+  return [...unmentionedConditions(proof, sources, snapshot), ...onlyDescribed(proof, snapshot)];
 }
 
-function unmentionedConditions({ met_at, finished_by, needs }: Proof, sources: SourceFile[]): string[] {
+function unmentionedConditions(
+  { met_at, finished_by, way, needs }: Proof,
+  sources: SourceFile[],
+  snapshot: Snapshot,
+): string[] {
   const mentioned = needs.map(({ line }) => plain(line)).join("\n");
-  const around = [met_at, finished_by.line].flatMap((quote) => conditionsAround(quote, sources));
+  const around = [met_at, finished_by.line, ...way].flatMap((quote) =>
+    conditionsAround(quote, sources, snapshot),
+  );
   const open = [...new Set(around)].filter((condition) => !mentioned.includes(plain(condition)));
   if (open.length === 0) return [];
   const list = open.slice(0, MOST_TOLD).join(" | ");
@@ -44,21 +51,30 @@ function unmentionedConditions({ met_at, finished_by, needs }: Proof, sources: S
   ];
 }
 
-/** The conditions of everything that a line stands in, from the inside out. */
-export function conditionsAround(quote: string, sources: SourceFile[]): string[] {
+/** The conditions of everything that a line stands in, from the inside out, up to the page that shows its component. */
+export function conditionsAround(quote: string, sources: SourceFile[], snapshot: Snapshot): string[] {
   const [wanted = ""] = quote.split("\n").map(plain).filter(Boolean);
   if (wanted === "") return [];
-  for (const { path, text } of sources) {
-    if (!SCREEN_FILE.test(path)) continue;
-    const lines = text.split("\n");
-    const at = lines.findIndex((line) => plain(line).includes(wanted));
-    if (at >= 0) return conditionsAbove(lines, at);
+  for (const file of sources) {
+    if (!SCREEN_FILE.test(file.path)) continue;
+    const line = file.text.split("\n").findIndex((each) => plain(each).includes(wanted));
+    if (line >= 0) return conditionsUpFrom({ file, line }, snapshot);
   }
   return [];
 }
 
+function conditionsUpFrom(start: Place, snapshot: Snapshot): string[] {
+  const found: string[] = [];
+  let place: Place | null = start;
+  for (let level = 0; place && level <= MOST_LEVELS_UP; level++) {
+    found.push(...conditionsAbove(place.file.text.split("\n"), place.line));
+    place = onlyPlaceOf(place.file, snapshot);
+  }
+  return found;
+}
+
 function conditionsAbove(lines: string[], at: number): string[] {
-  const found = conditionsIn(lines[at]);
+  const found = conditionsIn(tagFrom(lines, at, lines.length));
   let indent = indentOf(lines[at]);
   for (let above = at - 1; above >= 0 && indent > 0; above--) {
     const line = lines[above];

@@ -35,6 +35,8 @@ const ABOUT_ITSELF =
 /** It points at something that a customer has to type or find, and keeps its name to itself. */
 const UNNAMED =
   /\b(?:turn(?:ed)? (?:on|off)|enabled?|disabled?|switch(?:ed)? (?:on|off)|chang(?:e|ed)|set)\b[^.;,]{0,40}\b(?:its|their|the (?:relevant|corresponding|matching|appropriate)) (?:setting|option|flag|variable)s?\b/i;
+/** Files on the server, which look like a page of the app when they are called this. */
+const ON_THE_SERVER = /\b(?:server|environment) (?:settings?|configuration|variables?)\b/i;
 /** Names of keys as editors have them in their code. */
 const KEY_IN_CODE = /\bMod[-+]\S/;
 
@@ -68,7 +70,7 @@ function tooLongIn(fact: Fact): string[] {
 }
 
 function brokenIn(fact: Fact): string[] {
-  const { statement, steps, needs, values } = fact;
+  const { statement, labels, steps, needs, values } = fact;
   const texts = [statement, ...steps, ...needs, ...values.flatMap(({ name, value }) => [name, value])];
   const faults: string[] = [];
   for (const text of texts) {
@@ -80,6 +82,10 @@ function brokenIn(fact: Fact): string[] {
     if (UNNAMED.test(text))
       faults.push(
         `${quoted} doesn't name the setting it speaks of: use its name on screen, or leave the fact out when it has none.`,
+      );
+    if (ON_THE_SERVER.test(text) && !labels.some((label) => /server|environment/i.test(label)))
+      faults.push(
+        `${quoted} sends a customer to a page that isn't there: say that whoever runs the server has it switched on or set, or leave the fact out when that is all it tells.`,
       );
     if (KEY_IN_CODE.test(text)) faults.push(`${quoted} names a key as code does: write Ctrl or Cmd for Mod.`);
     if (ABOUT_ITSELF.test(text))
