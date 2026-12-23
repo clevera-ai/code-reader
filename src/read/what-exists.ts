@@ -35,8 +35,11 @@ export async function findWhatExists(reading: Reading, appRules: AppRules): Prom
     code: code.map(({ path, text }) => fenced("file", `path: ${path}\n${text}`)).join("\n\n"),
   };
   if (about.length + code.length + appRules.access.rules.length === 0) return before;
-  const startHash = shortHash(JSON.stringify([about, appRules.access.rules]));
-  const hashOf = (name: string) => shortHash(linesNaming(reading, name).replace(/\s+/g, " "));
+  // A new layout changes nothing about what there is.
+  const hashWithoutLayout = (text: string) => shortHash(text.replace(/\s+/g, " "));
+  const texts = about.map(({ path, text }) => `${path}\n${text}`);
+  const startHash = hashWithoutLayout([...texts, ruleLines(appRules.access.rules)].join("\n"));
+  const hashOf = (name: string) => hashWithoutLayout(linesNaming(reading, name));
   const isSame = Object.entries(before.hashes).every(
     ([name, hash]) => hash === (name === START ? startHash : hashOf(name)),
   );

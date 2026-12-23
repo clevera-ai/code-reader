@@ -1,4 +1,5 @@
 /** What a repository goes through in a replay. Each starts from what the one before left, like the life of a real one. */
+import { languageOf } from "../../src/select/languages.ts";
 import type { RunOptions } from "./world.ts";
 import { commitWith, commitWithMove } from "./commits.ts";
 import { NO_FAULTS } from "./fake-models.ts";
@@ -46,12 +47,16 @@ export const SCENARIOS: Record<string, (replay: Replay) => Promise<void>> = {
   },
 
   async formatting(replay) {
-    const calls = replay.world.models.calls;
+    const { models } = replay.world;
+    const [calls, byName] = [models.calls, new Map(models.byName)];
     const spacesMatter = /\.(?:py|ya?ml|haml|slim|pug|coffee)$/;
+    // In a file of an unknown kind, spaces may mean something, so it is read again.
+    const isCode = (path: string) => languageOf(path) !== null;
     const doubled = (text: string) => text.replace(/^( +|\t+)/gm, "$1$1");
-    const reformatted = replay.editMany(doubled, (path) => !spacesMatter.test(path));
+    const reformatted = replay.editMany(doubled, (path) => isCode(path) && !spacesMatter.test(path));
     await replay.goTo(reformatted, "only laid out anew");
-    replay.expect(replay.world.models.calls === calls, "a new layout costs no call");
+    const made = [...models.byName].filter(([name, count]) => count !== byName.get(name));
+    replay.expect(models.calls === calls, `a new layout costs no call: ${made.map(([name]) => name).join()}`);
   },
 
   async moves(replay) {
