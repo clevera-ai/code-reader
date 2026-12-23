@@ -43,6 +43,7 @@ export async function readCode(reading: Reading, budget: Budget): Promise<void> 
   await proveNewTexts(reading);
   // Now that each is exact, more of them turn out to be the same.
   await joinRepeats(reading, 1);
+  await proveNewTexts(reading);
   await settleDoubts(reading);
   // These steps may have corrected more known facts.
   await weighChanges(reading, weighed);

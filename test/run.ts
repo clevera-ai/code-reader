@@ -2,6 +2,7 @@
 import { checkArchive } from "./archive.ts";
 import { checkConnections } from "./connections.ts";
 import { finish } from "./expect.ts";
+import { checkProof } from "./proof.ts";
 import { checkSafety } from "./safety.ts";
 import { checkSeal } from "./seal.ts";
 import { checkSecrets } from "./secrets.ts";
@@ -16,6 +17,7 @@ await checkSelection();
 await checkWording();
 await checkUnits();
 await checkUpdates();
+await checkProof();
 checkSecrets();
 await checkSafety();
 checkSeal();

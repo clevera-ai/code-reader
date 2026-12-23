@@ -22,6 +22,7 @@ import {
   shortNames,
   unitFiles,
 } from "./prompt.ts";
+import { wordsOf } from "./likeness.ts";
 import { ShownText } from "./quotes.ts";
 import type { Fact } from "../types.ts";
 import { askSafely } from "./read-units.ts";
@@ -42,7 +43,9 @@ export interface Claim {
 }
 
 export async function proveNewTexts(reading: Reading): Promise<void> {
-  const open = [...reading.told.values()].filter(({ proven }) => !proven);
+  const open = [...reading.told.values()].filter(
+    ({ change, proven }) => (change === "new" || change === "meaning") && !proven,
+  );
   const byUnit = Map.groupBy(open, ({ unit }) => unit);
   await forEachTogether([...byUnit], async ([unit, facts]) => {
     await prove(
@@ -85,7 +88,7 @@ async function proveGroup(reading: Reading, unit: Part, claims: Claim[]): Promis
     await inPartsThatFit(reading, async () => {
       const view = viewFor(reading, unit, open, found);
       const answer = await ask(reading, view, open, notes, isLast);
-      settle(reading, view, open, answer, { found, notes });
+      settle(reading, view, open, answer, { found, notes, isLast });
     });
   }
   for (const { told } of claims) {
@@ -154,7 +157,8 @@ function ask(
       last: isLast ? promptFrom("prove-last") : "",
     }),
     answer: PROOFS,
-    effort: "medium",
+    // What was open twice is hard to see.
+    effort: isLast ? "high" : "medium",
   });
 }
 
@@ -171,7 +175,7 @@ function settle(
   view: View,
   open: Claim[],
   { proofs }: ProofsAnswer,
-  next: { found: Map<string, string>; notes: Map<string, string> },
+  next: { found: Map<string, string>; notes: Map<string, string>; isLast: boolean },
 ): void {
   const { idOf } = shortNames(open.map(({ told }) => told.id));
   const { shared } = reading.plan;
@@ -183,18 +187,26 @@ function settle(
     const told = reading.told.get(idOf(proof.ref) ?? "");
     if (!told || told.proven) continue;
     if (proof.result === "drop") {
-      if (told.change === "new") reading.told.delete(told.id);
-      else keepKnownText(reading, told);
+      if (reading.known.has(told.id)) keepKnownText(reading, told);
+      else reading.told.delete(told.id);
       continue;
     }
-    for (const name of proof.look_up.slice(0, NAMES_A_FACT)) {
+    const names = proof.look_up.slice(0, NAMES_A_FACT);
+    for (const name of names) {
       if (!next.found.has(name)) next.found.set(name, placesText(reading, name, view.isShown));
     }
-    if (proof.result === "look_up") continue;
+    if (proof.result === "look_up") {
+      const nowhere = names.filter((name) => next.found.get(name) === "");
+      if (nowhere.length > 0)
+        next.notes.set(told.id, `Nothing else in the code names ${nowhere.join(" or ")}.`);
+      continue;
+    }
     const fact = textAfter(told, proof);
-    const gap = fact ? gapIn(told, proof, fact, shown) : "The corrected fact is missing.";
-    if (!fact || gap !== "") {
-      next.notes.set(told.id, gap);
+    const madeUp = quotesOf(proof).filter((line) => !shown.has(line));
+    const unsaid = fact ? unsaidIn(told, proof, fact) : "The corrected fact is missing.";
+    if (!fact || madeUp.length > 0 || (unsaid !== "" && !next.isLast)) {
+      const nowhere = `These lines are nowhere in the code you were shown: ${madeUp.join(" | ")}`;
+      next.notes.set(told.id, madeUp.length > 0 ? nowhere : unsaid);
       continue;
     }
     told.fact = fact;
@@ -209,25 +221,28 @@ function textAfter(told: ToldFact, { result, fact: [written] }: Proof): Fact | n
   return fact && told.placed ? { ...fact, area: told.fact.area } : fact;
 }
 
-/** What is wrong with a proof, in words for the reader; empty when it holds. */
-function gapIn(told: ToldFact, proof: Proof, fact: Fact, shown: ShownText): string {
-  const { decided_by, met_at, needs } = proof;
-  const lines = [decided_by, met_at, ...needs.map(({ line }) => line)].filter((line) => !shown.has(line));
-  if (lines.length > 0) return `These lines are nowhere in the code you were shown: ${lines.join(" | ")}`;
+const quotesOf = ({ decided_by, met_at, needs }: Proof): string[] => [
+  decided_by,
+  met_at,
+  ...needs.map(({ line }) => line),
+];
+
+/** What a fact leaves out, in words for the reader. At the last look, a fact that is true without all of it stays. */
+function unsaidIn(told: ToldFact, { needs }: Proof, fact: Fact): string {
   // Of a fact a person approved, only what the change made wrong is corrected.
   if (told.change !== "new")
     return fact.steps.length < told.fact.steps.length
       ? "Keep every step it has, and correct only what is wrong."
       : "";
   const { statement, steps, roles, plans, values } = fact;
-  const said = new ShownText([statement, ...steps, ...roles, ...plans, JSON.stringify(values)]);
-  const unsaid = needs.filter((need) => !said.has(need.said)).map(({ what }) => what);
+  const words = wordsOf(JSON.stringify([statement, steps, roles, plans, values]));
+  const isSaid = (text: string) => text.trim() !== "" && [...wordsOf(text)].every((word) => words.has(word));
+  const unsaid = needs.filter(({ said }) => !isSaid(said)).map(({ what }) => what);
   return unsaid.length === 0 ? "" : `The fact doesn't say this need yet: ${unsaid.join(" | ")}`;
 }
 
 function placesText(reading: Reading, name: string, isShown: (path: string) => boolean): string {
   const places = placesNaming(name, reading.snapshot, isShown);
-  if (places.length === 0) return fenced("found", `Nothing else in the code names "${name}".`);
   return places
     .map(({ path, lines }) => fenced("found", `lines naming ${name}\npath: ${path}\n${lines}`))
     .join("\n\n");

@@ -12,6 +12,8 @@ const MOST_TOKENS_A_NAME = 3_000;
 const LONGEST_LINE = 400;
 /** What follows a definition is what the reader wants to see. */
 const AROUND_DEFINITION = { before: 3, after: 20 };
+/** Of a file that is asked for itself. */
+const LINES_OF_FILE = 120;
 const AROUND_USE = { before: 5, after: 5 };
 const DEFINES =
   /\b(?:function|func|fun|fn|def|class|module|interface|trait|enum|struct|type|const|let|var|val|final|static|case)\b/;
@@ -27,7 +29,13 @@ export function placesNaming(name: string, snapshot: Snapshot, isShown: (path: s
   if (wanted.length < SHORTEST_NAME) return [];
   const found: (Place & { isDefinition: boolean })[] = [];
   for (const { path, text } of snapshot.files.values()) {
-    if (isShown(path) || !text.includes(wanted)) continue;
+    if (isShown(path)) continue;
+    if (isCalled(path, wanted)) {
+      const beginning = text.split("\n").slice(0, LINES_OF_FILE).join("\n");
+      found.push({ path, lines: beginning, isDefinition: true });
+      continue;
+    }
+    if (!text.includes(wanted)) continue;
     const lines = text.split("\n");
     const at = lines.flatMap((line, index) =>
       line.includes(wanted) && line.length <= LONGEST_LINE ? [index] : [],
@@ -41,6 +49,12 @@ export function placesNaming(name: string, snapshot: Snapshot, isShown: (path: s
   }
   found.sort((one, two) => Number(two.isDefinition) - Number(one.isDefinition));
   return withinLimit([...textsNaming(wanted, snapshot), ...found.slice(0, MOST_PLACES)]);
+}
+
+/** `teams/invite.html.erb` is the file that `teams/invite` or `invite` names. */
+function isCalled(path: string, name: string): boolean {
+  const file = `/${path}`;
+  return file.endsWith(`/${name}`) || file.replace(/\.[^/]*$/, "").endsWith(`/${name}`);
 }
 
 /** `function maxSeats(`, `MAX_SEATS = 5`, `max_seats: 5` */

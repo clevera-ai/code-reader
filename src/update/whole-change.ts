@@ -14,11 +14,15 @@ export function withRelated(paths: string[], own: string[], diffs: ReadonlyMap<s
   const others = [...diffs].filter(([path]) => !paths.includes(path));
   const size = [...own, ...others.map(([, diff]) => diff)].reduce((sum, diff) => sum + diff.length, 0);
   const names = paths.map(nameOf).filter((name) => name.length >= SHORTEST_NAME);
-  const isRelated = (diff: string) => {
+  const ownText = lettersOf(own.join("\n"));
+  const isRelated = ([path, diff]: [string, string]) => {
     const text = lettersOf(diff);
-    return names.some((name) => text.includes(name));
+    const name = nameOf(path);
+    return (
+      names.some((each) => text.includes(each)) || (name.length >= SHORTEST_NAME && ownText.includes(name))
+    );
   };
-  const related = size <= MOST_CHARACTERS ? others : others.filter(([, diff]) => isRelated(diff));
+  const related = size <= MOST_CHARACTERS ? others : others.filter(isRelated);
   const [fitting = []] = groupsOf(
     related.map(([, diff]) => diff).filter((diff) => diff.length <= MOST_CHARACTERS),
     (diff) => diff.length,

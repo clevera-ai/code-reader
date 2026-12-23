@@ -1,0 +1,96 @@
+/** A new fact leaves only with lines from the code that prove it; the reader's answers are written here. */
+import { proveNewTexts } from "../src/read/prove.ts";
+import { ShownText } from "../src/read/quotes.ts";
+import { type Reading, tell, type ToldFact } from "../src/read/reading.ts";
+import { withRelated } from "../src/update/whole-change.ts";
+import type { Fact } from "../src/types.ts";
+import { expect } from "./expect.ts";
+import { factSaying, makeReading } from "./make-reading.ts";
+
+const PAGE = "src/pages/seats.ts";
+const LINE = 'show("Seats"); if (used >= mostSeats()) refuse();';
+const FILES = { [PAGE]: LINE, "src/plans/limits.ts": "export function mostSeats() {\n  return 5;\n}" };
+const LIMIT = factSaying("A team has up to 5 seats.");
+const LONGER = factSaying("On Pro, a team has up to 5 seats.");
+
+export async function checkProof(): Promise<void> {
+  const shown = new ShownText(["if (used >= 5)\n  refuse();", 'name("a \\"b\\"")']);
+  expect("a line is found whatever its spaces", shown.has("if (used >=5) refuse();"), true);
+  expect("lines may be left out in between", shown.has('if (used >= 5)\nname("a "b"")'), true);
+  expect("a line that isn't there is not", shown.has("if (used >= 6)"), false);
+  expect("no line proves nothing", shown.has(" "), false);
+
+  expect("a fact with its lines stays", await saidAfter([{}]), [[LIMIT.statement, true]]);
+  expect("a made-up line is asked for again", await saidAfter([{ decided_by: "seats = 5" }, {}]), [
+    [LIMIT.statement, true],
+  ]);
+  const invented = { decided_by: "seats = 5" };
+  expect("without a line the fact goes", await saidAfter([invented, invented, invented]), []);
+
+  const needs = [{ what: "plan Pro", line: LINE, said: "On Pro" }];
+  expect(
+    "what a fact needs is told in it",
+    await saidAfter([{ needs }, { needs, result: "fix", fact: [{ ...LONGER, files: [] }] }]),
+    [[LONGER.statement, true]],
+  );
+
+  const asked: string[] = [];
+  const lookUp = { result: "look_up", decided_by: "", met_at: "", look_up: ["mostSeats"] };
+  const found = await saidAfter([lookUp, { decided_by: "return 5;" }], asked);
+  expect(
+    "what is defined elsewhere is brought",
+    asked.map((ask) => ask.includes("return 5;")),
+    [false, true],
+  );
+  expect("and proves the fact", found, [[LIMIT.statement, true]]);
+
+  const changed = (change: ToldFact["change"]) => ({ change, known: { fact: LIMIT } });
+  expect("a known fact is never asked for proof", await saidAfter([], [], changed("same")), [
+    [LONGER.statement, true],
+  ]);
+  expect(
+    "a change nobody can show leaves the known fact",
+    await saidAfter([{ result: "drop" }], [], changed("meaning")),
+    [[LIMIT.statement, true]],
+  );
+
+  const diffs = new Map([
+    ["ui/settings_menu.tsx", "-name"],
+    ["pages/home.tsx", `+<SettingsMenu name="Feed" />${" ".repeat(30_000)}`.slice(0, 29_990)],
+    ["pages/other.tsx", "+other"],
+  ]);
+  expect(
+    "of a large change, the files that use the changed one go along",
+    withRelated(["ui/settings_menu.tsx"], ["-name"], diffs).map((diff) => diff.slice(0, 6).trim()),
+    ["-name", "+<Sett"],
+  );
+}
+
+/** What is told in the end, when the reader answers like this, round after round. */
+async function saidAfter(
+  answers: object[],
+  asked: string[] = [],
+  { change = "new", known = {} }: { change?: ToldFact["change"]; known?: Record<string, Fact> } = {},
+): Promise<[string, boolean][]> {
+  const reading: Reading = await makeReading(
+    FILES,
+    (_, ask) => {
+      asked.push(ask);
+      const proof = {
+        ref: "f1",
+        decided_by: LINE,
+        met_at: LINE,
+        needs: [],
+        result: "right",
+        look_up: [],
+        fact: [],
+      };
+      return { proofs: [{ ...proof, ...answers[asked.length - 1] }] };
+    },
+    { known },
+  );
+  const fact = change === "new" ? LIMIT : LONGER;
+  tell(reading, { id: "fact", fact, change, why: "", unit: "unit", files: [PAGE] });
+  await proveNewTexts(reading);
+  return [...reading.told.values()].map((told) => [told.fact.statement, told.proven]);
+}

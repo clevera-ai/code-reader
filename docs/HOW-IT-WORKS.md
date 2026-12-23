@@ -47,16 +47,16 @@ What is left is a list of units that wait to be read, the most useful first.
 
 ### 5. The units are read
 
-[`src/read/read-code.ts`](../src/read/read-code.ts) lists the steps from here. First of all it works out who may do what ([`access-rules.ts`](../src/read/access-rules.ts)). The files of a screen rarely say so completely, because the server decides it. [`select/access-code.ts`](../src/select/access-code.ts) therefore brings the policies, roles and plans together with the lines that ask for them, and one question turns them into a list of rules in plain words. The list goes along with every unit. It is kept in the notes, and later only code that changed is asked about again.
+[`src/read/read-code.ts`](../src/read/read-code.ts) lists the steps from here. First of all it works out what holds for the whole app: who may do what, and how a customer gets to each part and what hides it, such as a plan, a setting or a switched-off feature ([`app-rules.ts`](../src/read/app-rules.ts)). The files of a screen rarely say so completely. [`select/code-about.ts`](../src/select/code-about.ts) therefore brings all code about these two subjects together ([`select/subjects.ts`](../src/select/subjects.ts)), and one question for each turns it into a list in plain words. The lists go along with every unit. They are kept in the notes, and later only code that changed is asked about again.
 
 [`read-units.ts`](../src/read/read-units.ts) goes through the queue and [`read-unit.ts`](../src/read/read-unit.ts) reads one unit:
 
 - **Known facts first.** The model gets the unit's files and the facts already known about them. For each one it answers: the same, only worded differently, changed in meaning, or no longer there ([`compare.ts`](../src/read/compare.ts)). That is how a fact keeps its identity and your approval.
-- **Then new facts**, which are held against the code a second time ([`review-new.ts`](../src/read/review-new.ts)). A window or form that another screen opens comes with the lines that open it ([`select/openers.ts`](../src/select/openers.ts)), so that the steps can name the right button.
+- **Then new facts**. A second look adds what is missing and drops what is no use ([`review-new.ts`](../src/read/review-new.ts)). A window or form that another screen opens comes with the lines that open it ([`select/openers.ts`](../src/select/openers.ts)), so that the steps can name the right button.
 
 When a unit was read before and GitHub still has the old code, only the change is read ([`read-changes.ts`](../src/read/read-changes.ts)):
 
-- **Known facts that rest on a changed file** are judged with the difference in view. A fact counts as changed only when the model can name the changed line that made it wrong. Anything else it might say about the fact is ignored, and your approval stays.
+- **Known facts that rest on a changed file** are judged with the difference in view, together with the other files of the same change ([`whole-change.ts`](../src/update/whole-change.ts)). A fact counts as changed only when the model can name the changed line that made it wrong. Anything else it might say about the fact is ignored, and your approval stays.
 - **New facts** are asked for once for the whole change, and each needs the changed line that brought it ([`news.ts`](../src/read/news.ts)). What was in the code all along is not reported as news.
 - **Changed facts are weighed** once more, by the old and the new text alone ([`weigh-changes.ts`](../src/read/weigh-changes.ts)). When the old one serves a customer just as well, it stays.
 - News that several files show in parts becomes one fact ([`join-news.ts`](../src/read/join-news.ts)).
@@ -67,7 +67,13 @@ The questions are Markdown files in [`src/read/prompts/`](../src/read/prompts). 
 
 [`src/outbound/openai.ts`](../src/outbound/openai.ts) sends the questions. [`src/outbound/pace.ts`](../src/outbound/pace.ts) slows down when your AI account has a low limit, and sets money aside before each call, so that the spending limit holds. An answer that got lost counts with the most it can have cost.
 
-### 6. Loose ends
+### 6. Every new text proves itself
+
+[`src/read/prove.ts`](../src/read/prove.ts) asks for nothing but evidence. For each new fact, and for what a change made of a known one, the model copies the line that decides it, the line where a customer meets it, and a line for everything that must be true before: a role, a plan, a setting, a platform, a restart. We look up each line in the code we showed ([`quotes.ts`](../src/read/quotes.ts)), and check that the fact tells each of these conditions. When the deciding line is somewhere else, the model names what to search for, and [`select/find-lines.ts`](../src/select/find-lines.ts) finds it for the next round. After three rounds, a new fact without proof is dropped.
+
+Known facts that no change touched don't go through this. You approved them.
+
+### 7. Loose ends
 
 | Question | File |
 |---|---|
@@ -80,13 +86,13 @@ The questions are Markdown files in [`src/read/prompts/`](../src/read/prompts). 
 
 A fact is called absent only when all code was read and one of two things is true: the places that showed it or are most like it were asked and none of them has it, its own place twice; or its files were deleted and no other place is like it. Anything less leaves it as it was.
 
-The last question goes to the second model in [`src/outbound/anthropic.ts`](../src/outbound/anthropic.ts). It gets facts that pass the safety check, never code. What it wants to know about the code, it asks the first model ([`ask-about-new.ts`](../src/read/ask-about-new.ts)).
+The last question goes to the second model in [`src/outbound/anthropic.ts`](../src/outbound/anthropic.ts). It gets facts that pass the safety check, never code. What it wants to know about the code, it asks the first model: about new facts through the same proof, about known ones through [`look-again.ts`](../src/read/look-again.ts).
 
-### 7. Only safe facts leave
+### 8. Only safe facts leave
 
 [`src/protect/safety-check.ts`](../src/protect/safety-check.ts) compares every text of every fact with your code. [`src/read/release.ts`](../src/read/release.ts) has a fact that doesn't pass written once more in plain words, and holds it back if that doesn't help.
 
-A name from your code may be in a fact only when your screens show it. For a command-line tool the screen is its help, so [`src/protect/help-text.ts`](../src/protect/help-text.ts) finds the texts that `--help` prints. Console commands of a web framework don't count.
+A name from your code may be in a fact only when your screens show it. Names of settings on the server and of fields in an API are held back too, unless a help text shows them. For a command-line tool the screen is its help, so [`src/protect/help-text.ts`](../src/protect/help-text.ts) finds the texts that `--help` prints. Console commands of a web framework don't count.
 
 [`src/report/result.ts`](../src/report/result.ts) puts the result together. The receipt in it counts what was read, what was left out, and what waits for the next run. [`src/notes/seal.ts`](../src/notes/seal.ts) locks the notes, with a key that is made from your repository's contents.
 
@@ -110,6 +116,7 @@ A name from your code may be in a fact only when your screens show it. For a com
 | No shared password | [`outbound/github-identity.ts`](../src/outbound/github-identity.ts) | the replay |
 | Your own keys stay in the run | [`outbound/keys.ts`](../src/outbound/keys.ts) | |
 | Later runs read only what changed | [`update/what-changed.ts`](../src/update/what-changed.ts) | the replay |
+| A new fact rests on lines that are in your code | [`read/prove.ts`](../src/read/prove.ts) | [`test/proof.ts`](../test/proof.ts) |
 | An update reports only what the change did | [`read/read-changes.ts`](../src/read/read-changes.ts), [`read/compare.ts`](../src/read/compare.ts) | the replay |
 | A fact keeps its approval when code moves | [`read/compare.ts`](../src/read/compare.ts), [`read/match-new.ts`](../src/read/match-new.ts) | the replay |
 | A run that ends early is continued | [`notes/checkpoint.ts`](../src/notes/checkpoint.ts) | the replay |
