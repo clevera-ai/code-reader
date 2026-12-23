@@ -1,6 +1,6 @@
 /**
- * Takes the text on screen out of the translation files, in the language the app was written in. Translations into other
- * languages say the same again, so they are left out.
+ * Takes the text on screen out of the translation files. Facts are written in English, so the English texts are taken when the
+ * app has them, else those in the language it was written in. The other languages say the same again and are left out.
  */
 import type { LeftOutReason, Wording } from "../types.ts";
 import {
@@ -17,6 +17,11 @@ import { groupBy } from "./lists.ts";
 const SMALLEST_SHARE_OF_TEXT = 0.25;
 /** A language counts as complete when it has nearly as many texts as the fullest one. */
 const NEARLY_ALL = 0.9;
+/** English is taken with this share of the texts already; a few that are missing do less harm than names in another language. */
+const MOST = 0.75;
+const ENGLISH = /^en(?:[-_]US)?$/i;
+/** The name before each text in a JSON or YAML file. Long names say nothing about how much text there is. */
+const NAME_IN_DATA = /^[ \t]*["']?[\w.\- ]+["']?:[ \t]*/gm;
 
 /** Settings that name the language an app starts in, in the frameworks that have one. */
 const STARTING_LANGUAGE =
@@ -57,7 +62,24 @@ export function takeWording(files: Map<string, string>, appOf: (path: string) =>
     }
     wording.push(asWording(app, [...chosen], source));
   }
+  for (const path of besideEnglish(files)) if (!taken.has(path)) taken.set(path, "other language");
   return { wording, taken };
+}
+
+/**
+ * Java pages keep their texts beside them: `login.properties` in the language of the makers, `login_en.properties` in English.
+ * These are read together with the page, and the English ones are enough.
+ */
+function besideEnglish(files: Map<string, string>): string[] {
+  const found: string[] = [];
+  for (const [path, text] of files) {
+    if (!path.endsWith("_en.properties")) continue;
+    const original = path.replace("_en.properties", ".properties");
+    const originalTexts = parseWording(original, files.get(original) ?? "")?.size ?? 0;
+    const englishTexts = parseWording(path, text)?.size ?? 0;
+    if (originalTexts > 0 && englishTexts >= originalTexts * MOST) found.push(original);
+  }
+  return found;
 }
 
 /** Outside a folder for translations, `ee.json` is a language only when other languages lie beside it. */
@@ -72,10 +94,14 @@ function asCandidate(path: string, text: string): Candidate | null {
   if (!file) return null;
   const texts = parseWording(path, text);
   if (!texts || texts.size === 0) return null;
-  if (!file.isCertain && !isMostlyText(texts, text.length)) return null;
+  if (!file.isCertain && !isMostlyText(texts, lengthWithoutNames(path, text))) return null;
   // Without a language in its path, a JSON file must hold sentences, not only names and addresses.
   if (!file.isCertain && file.language === null && !holdsSentences(texts)) return null;
   return { ...file, texts, declared: declaredLanguage(path, text) };
+}
+
+function lengthWithoutNames(path: string, text: string): number {
+  return /\.(?:json5?|ya?ml)$/i.test(path) ? text.replace(NAME_IN_DATA, "").length : text.length;
 }
 
 function isMostlyText(texts: Texts, fileLength: number): boolean {
@@ -103,8 +129,8 @@ function startingLanguages(files: Map<string, string>, appOf: (path: string) => 
 }
 
 /**
- * The language the app was written in; null for files without a language in their path. In this order: what a file says of
- * itself, files without a language, the app's settings, and last the language with the most texts.
+ * The language to take; null for files without a language in their path. In this order: what a file says of itself, English,
+ * files without a language, the app's settings, and last the language with the most texts.
  */
 function sourceLanguage(candidates: Candidate[], startingLanguage: string | null): string | null {
   const declared = candidates.find((file) => file.declared)?.declared;
@@ -114,6 +140,10 @@ function sourceLanguage(candidates: Candidate[], startingLanguage: string | null
   for (const file of candidates)
     counts.set(file.language, (counts.get(file.language) ?? 0) + file.texts.size);
   const most = Math.max(...counts.values());
+  const english = [...counts].find(
+    ([language, count]) => language && ENGLISH.test(language) && count >= most * MOST,
+  );
+  if (english) return english[0];
   const complete = [...counts]
     .filter(([, count]) => count >= most * NEARLY_ALL)
     .map(([language]) => language);
@@ -122,11 +152,6 @@ function sourceLanguage(candidates: Candidate[], startingLanguage: string | null
     (language) => language!.replace("_", "-") === startingLanguage?.replace("_", "-"),
   );
   if (sameAsSettings) return sameAsSettings;
-  // Equally complete languages: apps are written in English more often than in any other language.
-  const english = complete
-    .filter((language) => /^en\b|^en_/i.test(language!))
-    .sort((a, b) => a!.length - b!.length);
-  if (english.length > 0) return english[0]!;
   return complete.sort((a, b) => counts.get(b)! - counts.get(a)! || (a! < b! ? -1 : 1))[0]!;
 }
 

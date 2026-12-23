@@ -127,6 +127,7 @@ export type LeftOutReason =
   | "database migration"
   | "interface text"
   | "other language"
+  | "not used"
   | "not source code"
   | "link or unsafe path"
   | "another repository";

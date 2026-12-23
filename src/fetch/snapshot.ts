@@ -15,6 +15,7 @@ import { leftOutByPlace } from "../select/left-out-by-place.ts";
 import { leftOutByPath } from "../select/left-out.ts";
 import { takeWording } from "../select/source-wording.ts";
 import { tokensOf } from "../select/tokens.ts";
+import { unusedParts } from "../select/unused-parts.ts";
 import { asWordingFile } from "../select/wording-files.ts";
 import type { LeftOutReason, Snapshot, SourceFile, Wording } from "../types.ts";
 import { inParts } from "./large-files.ts";
@@ -60,6 +61,7 @@ export async function readCommit(source: ArchiveSource, commit: string): Promise
   drop(taken);
   drop(notWordingAfterAll(texts));
   drop(leftOutByPlace(texts, leftOut, manifests));
+  drop(unusedParts(texts, manifests));
   leftOut.push(...submodules(manifests));
 
   const { files, secretsHidden } = await finishFiles(texts);
