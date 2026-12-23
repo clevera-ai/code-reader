@@ -37,6 +37,7 @@ interface Question {
 type Match = { id: string; verdict: "same" | "adds" | "meaning"; why: string };
 
 export async function matchNewFacts(reading: Reading): Promise<void> {
+  compareAgainWithRewritten(reading);
   const fresh = [...reading.told.values()].filter((told) => told.change === "new" && !told.compared);
   if (fresh.length === 0) return;
   const open: Question[] = [];
@@ -75,6 +76,20 @@ export async function matchNewFacts(reading: Reading): Promise<void> {
   async function decide(group: Question[]): Promise<void> {
     for (const [id, match] of await askWhichMatch(reading, group)) matches.set(id, match);
     compared.push(...group.map(({ fresh }) => fresh));
+  }
+}
+
+/** A known fact may have got the text of a new one after they were compared. */
+function compareAgainWithRewritten(reading: Reading): void {
+  const facts = [...reading.told.values()];
+  const news = new LikenessIndex(
+    facts.filter(({ change }) => change === "new"),
+    ({ fact }) => wordsOfFact(fact),
+  );
+  for (const known of facts.filter(({ change, compared }) => change !== "new" && !compared)) {
+    known.compared = true;
+    for (const { item } of news.like(wordsOfFact(known.fact), LOOKED_UP, LEAST_LIKENESS))
+      item.compared = false;
   }
 }
 
@@ -185,7 +200,8 @@ function mergeMatches(reading: Reading, fresh: ToldFact[], matches: Map<string, 
       else if (!addPlace(reading, target, each)) continue;
       reading.told.delete(each.id);
     }
-    mergedInto.set(each.id, target);
+    // One that adds to a known fact is another point: what repeats it belongs to it, not to the known fact.
+    if (match.verdict !== "adds") mergedInto.set(each.id, target);
   }
   return contested;
 }

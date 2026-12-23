@@ -15,7 +15,7 @@ export interface ToldFact extends Evidence {
   change: "new" | "same" | "wording" | "meaning";
   why: string;
   also: string[];
-  /** New facts only: it was compared with all other facts, so it isn't one of them in other words. */
+  /** This text was compared with all other facts, so no two of them say the same in other words. */
   compared: boolean;
   /** New facts only: its area has a name the other facts use too. */
   placed: boolean;
@@ -91,7 +91,7 @@ export function tell(
   const needsCheck = isNew || told.change === "meaning" || reading.unchecked.has(told.id);
   reading.told.set(told.id, {
     also: [],
-    compared: !isNew,
+    compared: told.change === "same",
     placed: !isNew,
     proven: !isNew && told.change !== "meaning",
     checked: !needsCheck,
