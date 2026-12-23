@@ -5,6 +5,7 @@
  */
 import { changedText, isChangedLine } from "../update/diffs.ts";
 import { ADDED, CORRECTIONS, type AddedAnswer, type CorrectionsAnswer, type WrittenFact } from "./answers.ts";
+import { withUses } from "./change-behind.ts";
 import { LikenessIndex, wordsOf, wordsOfFact } from "./likeness.ts";
 import type { Part } from "./parts.ts";
 import { fenced, promptFrom, sharedFiles, shortNames, unitFiles } from "./prompt.ts";
@@ -28,13 +29,14 @@ export async function newsFrom(
   // The files the whole app shares come with every question anyway.
   const own = files.filter((path) => !reading.plan.shared.includes(path));
   const view = { id: own.length > 0 ? "changed files" : SHARED_UNIT, files: own };
+  const change = withUses(reading, diffs.join("\n"), files);
   const answer = await reading.reader.ask<AddedAnswer>({
     name: "added",
     rules: promptFrom("reader"),
     shared: sharedFiles(reading),
     code: unitFiles(reading, view),
     ask: promptFrom("added", {
-      change: fenced("change", diffs.join("\n")),
+      change: fenced("change", change),
       known: fenced("facts", statements.join("\n")),
     }),
     answer: ADDED,
@@ -42,13 +44,13 @@ export async function newsFrom(
   });
   const founded = answer.facts.filter(({ changed_line }) => isChangedLine(changed_line, diffs));
   const facts = founded.map(({ fact }) => fact);
-  return facts.length === 0 ? [] : reviewed(reading, view, diffs, facts, statements);
+  return facts.length === 0 ? [] : reviewed(reading, view, change, facts, statements);
 }
 
 async function reviewed(
   reading: Reading,
   view: Part,
-  diffs: string[],
+  change: string,
   facts: WrittenFact[],
   known: string[],
 ): Promise<WrittenFact[]> {
@@ -59,7 +61,7 @@ async function reviewed(
     shared: sharedFiles(reading),
     code: unitFiles(reading, view),
     ask: promptFrom("added-review", {
-      change: fenced("change", diffs.join("\n")),
+      change: fenced("change", change),
       facts: fenced("facts", lines.join("\n")),
       known: fenced("facts", known.join("\n")),
     }),

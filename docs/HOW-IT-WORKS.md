@@ -47,12 +47,16 @@ What is left is a list of units that wait to be read, the most useful first.
 
 ### 5. The units are read
 
-[`src/read/read-code.ts`](../src/read/read-code.ts) lists the steps from here. First of all it works out what holds for the whole app: who may do what, and how a customer gets to each part and what hides it, such as a plan, a setting or a switched-off feature ([`app-rules.ts`](../src/read/app-rules.ts)). The files of a screen rarely say so completely. [`select/code-about.ts`](../src/select/code-about.ts) therefore brings all code about these two subjects together ([`select/subjects.ts`](../src/select/subjects.ts)), and one question for each turns it into a list in plain words. The lists go along with every unit. They are kept in the notes, and later only code that changed is asked about again.
+[`src/read/read-code.ts`](../src/read/read-code.ts) lists the steps from here. First of all it works out what holds for the whole app, because the files of a screen rarely say so completely ([`app-rules.ts`](../src/read/app-rules.ts)): who may do what, how a customer gets to each part and what hides it, and which button keeps a change when it is in another file. [`select/code-about.ts`](../src/select/code-about.ts) brings all code about each of these subjects together ([`select/subjects.ts`](../src/select/subjects.ts)), and one question turns it into a list in plain words.
+
+One more list says what there really is ([`what-exists.ts`](../src/read/what-exists.ts)). Code outlives what it was written for: a product that dropped its teams may still check team roles in a hundred places. So the model names the roles, plans, teams, editions and modes it finds, and asks for the lines that would create each. For this question alone it also gets your README and files such as `FEATURES.md` ([`select/about-files.ts`](../src/select/about-files.ts)), which may say what is not included. No fact is written from them.
+
+The lists go along with every unit and every proof. They are kept in the notes, and later only code that changed is asked about again.
 
 [`read-units.ts`](../src/read/read-units.ts) goes through the queue and [`read-unit.ts`](../src/read/read-unit.ts) reads one unit:
 
 - **Known facts first.** The model gets the unit's files and the facts already known about them. For each one it answers: the same, only worded differently, changed in meaning, or no longer there ([`compare.ts`](../src/read/compare.ts)). That is how a fact keeps its identity and your approval.
-- **Then new facts**. A second look adds what is missing and drops what is no use ([`review-new.ts`](../src/read/review-new.ts)). A window or form that another screen opens comes with the lines that open it ([`select/openers.ts`](../src/select/openers.ts)), so that the steps can name the right button.
+- **Then new facts, tasks first.** The model lists what customers come to these files to do, one task for every form, main button or command, and writes each with its steps up to the control that finishes it. What else matters comes after that. A second look adds what is missing and drops what is no use ([`review-new.ts`](../src/read/review-new.ts)). The tasks are remembered ([`main-tasks.ts`](../src/read/main-tasks.ts)). A window or form that another screen opens comes with the lines that open it ([`select/openers.ts`](../src/select/openers.ts)), so that the steps can name the right button.
 
 When a unit was read before and GitHub still has the old code, only the change is read ([`read-changes.ts`](../src/read/read-changes.ts)):
 
@@ -69,7 +73,16 @@ The questions are Markdown files in [`src/read/prompts/`](../src/read/prompts). 
 
 ### 6. Every new text proves itself
 
-[`src/read/prove.ts`](../src/read/prove.ts) asks for nothing but evidence. For each new fact, and for what a change made of a known one, the model copies the line that decides it, the line where a customer meets it, and a line for everything that must be true before: a role, a plan, a setting, a platform, a restart. We look up each line in the code we showed ([`quotes.ts`](../src/read/quotes.ts)), and check that the fact tells each of these conditions. When the deciding line is somewhere else, the model names what to search for, and [`select/find-lines.ts`](../src/select/find-lines.ts) finds it for the next round. After three rounds, a new fact without proof is dropped.
+[`src/read/prove.ts`](../src/read/prove.ts) asks for nothing but evidence, on a first reading right after a unit was read. For each new fact, and for what a change made of a known one, the model copies
+
+- the line that decides it, and the line where a customer meets it;
+- for a task, the control that finishes it. Our code checks that a step uses it;
+- a line for every role, plan and other thing that must be true before. These become the fields `roles`, `plans` and `needs` of the fact, and what has no line is left out;
+- in an update, the lines by which the change gets to a customer, starting with the changed one. A type or a filter that nothing uses gets to nobody.
+
+[`proof-check.ts`](../src/read/proof-check.ts) looks up each line in the code we showed ([`quotes.ts`](../src/read/quotes.ts)) and tells the model what is wrong. [`faults.ts`](../src/read/faults.ts) finds texts nobody could read: too long, with a placeholder, with pieces of JSON. They are written again, never cut off. When the deciding line is somewhere else, the model names what to search for, and [`select/find-lines.ts`](../src/select/find-lines.ts) finds it for the next round. After three rounds, a new fact without proof is dropped.
+
+A correction of a fact you approved has to keep everything that no changed line made false. [`kept-parts.ts`](../src/read/kept-parts.ts) lists what the new text leaves out, and each of those parts needs the line that ended it. Without one, your text stays.
 
 Known facts that no change touched don't go through this. You approved them.
 
@@ -82,6 +95,7 @@ Known facts that no change touched don't go through this. You approved them.
 | A new fact and a known one can't both be right. Which one does the code show? | [`read/contested.ts`](../src/read/contested.ts) |
 | Ten screens offer the same action, or two readers disagree. What is the one right fact? | [`read/join-repeats.ts`](../src/read/join-repeats.ts) |
 | A fact's code isn't where it was. Is it gone, or did it move? | [`read/look-again.ts`](../src/read/look-again.ts) |
+| A main task has no fact any more. Can it be written once more? | [`read/lost-tasks.ts`](../src/read/lost-tasks.ts) |
 | Do the facts contradict each other? | [`read/check-facts.ts`](../src/read/check-facts.ts) |
 
 A fact is called absent only when all code was read and one of two things is true: the places that showed it or are most like it were asked and none of them has it, its own place twice; or its files were deleted and no other place is like it. Anything less leaves it as it was.
@@ -117,6 +131,8 @@ A name from your code may be in a fact only when your screens show it. Names of 
 | Your own keys stay in the run | [`outbound/keys.ts`](../src/outbound/keys.ts) | |
 | Later runs read only what changed | [`update/what-changed.ts`](../src/update/what-changed.ts) | the replay |
 | A new fact rests on lines that are in your code | [`read/prove.ts`](../src/read/prove.ts) | [`test/proof.ts`](../test/proof.ts) |
+| A task is told to its last step | [`read/proof-check.ts`](../src/read/proof-check.ts), [`read/main-tasks.ts`](../src/read/main-tasks.ts) | [`test/tasks.ts`](../test/tasks.ts) |
+| A correction keeps what is still true | [`read/kept-parts.ts`](../src/read/kept-parts.ts) | [`test/updates.ts`](../test/updates.ts) |
 | An update reports only what the change did | [`read/read-changes.ts`](../src/read/read-changes.ts), [`read/compare.ts`](../src/read/compare.ts) | the replay |
 | A fact keeps its approval when code moves | [`read/compare.ts`](../src/read/compare.ts), [`read/match-new.ts`](../src/read/match-new.ts) | the replay |
 | A run that ends early is continued | [`notes/checkpoint.ts`](../src/notes/checkpoint.ts) | the replay |
@@ -125,9 +141,9 @@ A name from your code may be in a fact only when your screens show it. Names of 
 
 | Command | What it does |
 |---|---|
-| `npm ci --ignore-scripts && npm run check` | Types, style and the offline checks |
+| `npm ci --ignore-scripts && npm run check` | Types, style and the offline checks. `npm test -- proof tasks` runs some of them |
 | `node dev/coverage.ts <clone>` | Which files of a clone would be read |
 | `node dev/replay/replay.ts <clone> <empty folder> history revert killed` | The replay |
-| `node dev/local.ts <clone> <commit> <folder>` | A real reading with your own AI keys. Costs money, sends nothing to Clevera |
+| `node dev/local.ts <clone> <commit> <folder>` | A real reading with your own AI keys. Costs money, sends nothing to Clevera. `ONLY=<folder>` reads a part |
 
 **The replay** runs the real reader over the history of a repository, with a scripted model and a scripted Clevera in place of the real ones. The model rewords facts at random, fails, answers nonsense and turns calls away. Runs are killed halfway. After each step all facts are compared with the truth: none lost, none doubled, none wrongly called absent. The situations are in [`dev/replay/scenarios.ts`](../dev/replay/scenarios.ts). It shows that the reader handles whatever a model answers. It says nothing about how good a real model's facts are.

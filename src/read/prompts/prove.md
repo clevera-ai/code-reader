@@ -17,7 +17,7 @@ Prove each one, under its name (f1, f2…). First copy the evidence from the cod
   - "right": the fact says exactly this, and calls each control, page, setting and command what the code calls it on screen.
   - "fix": put the corrected fact in "fact".
   - "drop": the code says otherwise and nothing useful is left; or no customer ever gets there: nothing opens it, the page doesn't have that control, the screen prevents it, it isn't exported or is kept out of the public documentation, it belongs to something that isn't there.
-  - "look_up": the deciding line, or the control that finishes it, is not above. Name what to search for under "look_up", up to three: a function, constant, setting, permission or key as the code writes it, or the text of a label. You will be shown those lines. Leave the other fields empty. When a fact says that something is refused or fails, or when it happens, you must have seen the way that leads there: look up what calls that code, and the functions it calls itself, because another part may do the same thing first and let the customer go on.
+  - "look_up": the deciding line, or the control that finishes it, is not above. Name what to search for under "look_up", up to three: one name in each and nothing around it: a function, constant, setting, permission, key or file as the code writes it, or the text of a label. You will be shown those lines. Leave the other fields empty. When a fact says that something is refused or fails, or when it happens, you must have seen the way that leads there: look up what calls that code, and the functions it calls itself, because another part may do the same thing first and let the customer go on.
 
 Fix a fact when
 

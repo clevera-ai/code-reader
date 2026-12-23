@@ -1,4 +1,5 @@
 /** In an update, what a proof is held against: the change, and what the person approved before it. */
+import { whatListsAreFor } from "../update/list-files.ts";
 import { withRelated } from "../update/whole-change.ts";
 import { partsLeftOut } from "./kept-parts.ts";
 import { promptFrom } from "./prompt.ts";
@@ -42,5 +43,15 @@ export function changeBehind(reading: Reading, files: string[], facts: ToldFact[
   const own = files.flatMap((path) => changesOf(reading, path));
   const all = new Set([...nearest, ...withRelated(files, own, reading.diffs)]);
   const [fitting = []] = groupsOf([...all], ({ length }) => length, MOST_CHARACTERS_OF_CHANGE);
-  return fitting.join("\n").slice(0, MOST_CHARACTERS_OF_CHANGE);
+  const change = fitting.join("\n").slice(0, MOST_CHARACTERS_OF_CHANGE);
+  return change === ""
+    ? ""
+    : withUses(reading, change, [...new Set([...files, ...facts.flatMap((told) => told.files)])]);
+}
+
+/** Settings and lists that changed come with what they are for. */
+export function withUses(reading: Reading, change: string, files: string[]): string {
+  const changed = files.filter((path) => changesOf(reading, path).length > 0);
+  const uses = whatListsAreFor(changed, reading.snapshot);
+  return uses === "" ? change : `${change}\n\n${uses}`;
 }
