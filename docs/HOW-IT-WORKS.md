@@ -61,7 +61,7 @@ The lists go along with every unit and every proof. They are kept in the notes, 
 When a unit was read before and GitHub still has the old code, only the change is read ([`read-changes.ts`](../src/read/read-changes.ts)):
 
 - **Known facts that rest on a changed file** are judged with the difference in view, together with the other files of the same change ([`whole-change.ts`](../src/update/whole-change.ts)). A fact counts as changed only when the model can name the changed line that made it wrong. Anything else it might say about the fact is ignored, and your approval stays.
-- **New facts** are asked for once for the whole change, and each needs the changed line that brought it ([`news.ts`](../src/read/news.ts)). What was in the code all along is not reported as news.
+- **New facts** are asked for once for the whole change, and each needs the changed line that brought it ([`news.ts`](../src/read/news.ts)). What was in the code all along is not reported as news. A changed settings file or list comes with the lines that use it ([`list-files.ts`](../src/update/list-files.ts)), because a new language or a new app is news too.
 - **Changed facts are weighed** once more, by the old and the new text alone ([`weigh-changes.ts`](../src/read/weigh-changes.ts)). When the old one serves a customer just as well, it stays.
 - News that several files show in parts becomes one fact ([`join-news.ts`](../src/read/join-news.ts)).
 
@@ -78,7 +78,7 @@ The questions are Markdown files in [`src/read/prompts/`](../src/read/prompts). 
 - the line that decides it, and the line where a customer meets it;
 - for a task, the control that finishes it. Our code checks that a step uses it;
 - a line for every role, plan and other thing that must be true before. These become the fields `roles`, `plans` and `needs` of the fact, and what has no line is left out;
-- in an update, the lines by which the change gets to a customer, starting with the changed one. A type or a filter that nothing uses gets to nobody.
+- in an update, the lines by which the change gets to a customer, starting with the changed one. A type or a filter that nothing uses gets to nobody. What else uses the functions next to a changed line is looked up beforehand ([`used-near.ts`](../src/update/used-near.ts)): when one check refuses, another may let the customer go on.
 
 [`proof-check.ts`](../src/read/proof-check.ts) looks up each line in the code we showed ([`quotes.ts`](../src/read/quotes.ts)) and tells the model what is wrong. [`faults.ts`](../src/read/faults.ts) finds texts nobody could read: too long, with a placeholder, with pieces of JSON. They are written again, never cut off. When the deciding line is somewhere else, the model names what to search for, and [`select/find-lines.ts`](../src/select/find-lines.ts) finds it for the next round. After three rounds, a new fact without proof is dropped.
 

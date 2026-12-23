@@ -11,6 +11,10 @@ const PLACES_PER_FACT = 3;
 /** At least this share of the fact's words, rare ones counting more, must be there. */
 const LEAST_SCORE = 0.3;
 const PAUSE_EVERY = 40;
+/** So many of the places that share words are searched for the exact texts. */
+const PLACES_TO_SEARCH = 40;
+/** What a fact quotes from the screen, in the quotation marks of any language. */
+const QUOTED = /["“”„«»「」]([^"“”„«»「」]+)["“”„«»「」]/g;
 
 interface Place {
   /** A unit id, or for skipped files the path in the plan. */
@@ -106,8 +110,11 @@ function bestPlaces(
   most: number,
 ): { place: Place; score: number }[] {
   const byScore = (one: { score: number }, two: { score: number }) => two.score - one.score;
-  const candidates = scores.sort(byScore).slice(0, PLACES_PER_FACT * 3);
-  const phrases = [...fact.labels, ...fact.values.map(({ value }) => value)].filter(
+  const candidates = scores.sort(byScore).slice(0, PLACES_TO_SEARCH);
+  const quoted = [fact.statement, ...fact.steps].flatMap((text) =>
+    [...text.matchAll(QUOTED)].map(([, words]) => words),
+  );
+  const phrases = [...quoted, ...fact.labels, ...fact.values.map(({ value }) => value)].filter(
     (text) => text.length > 3,
   );
   const rated = candidates.map(({ place, score }) => {

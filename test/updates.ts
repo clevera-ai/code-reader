@@ -5,7 +5,10 @@ import { proveNewTexts } from "../src/read/prove.ts";
 import { keepKnownText, type Reading, tell } from "../src/read/reading.ts";
 import { weighChanges } from "../src/read/weigh-changes.ts";
 import { expect } from "./expect.ts";
+import { whatListsAreFor } from "../src/update/list-files.ts";
+import { namesNear } from "../src/update/used-near.ts";
 import { factSaying, makeReading } from "./make-reading.ts";
+import { snapshotOf } from "./make-snapshot.ts";
 
 const FILE = "src/pages/team.ts";
 const CHANGED_LINE = '+  if (name.length > 40) return "Too long";';
@@ -43,6 +46,7 @@ export async function checkUpdates(): Promise<void> {
   ]);
 
   await checkCorrections();
+  await checkWhatChangesAreFor();
 
   const checked = await readingWith({});
   checked.unchecked.add("known");
@@ -105,6 +109,37 @@ async function checkCorrections(): Promise<void> {
   expect("news that a corrected fact tells already are dropped", saidIn(twice), [
     ["known", "meaning", BOTH.statement],
   ]);
+}
+
+/** A changed list, or a refusal, says little without what uses it. */
+async function checkWhatChangesAreFor(): Promise<void> {
+  const apps = Object.fromEntries(
+    ["one", "two", "three", "four"].map((name) => [`apps/${name}/app.json`, `{ "name": "${name}" }`]),
+  );
+  const snapshot = await snapshotOf({
+    ...apps,
+    "langs.json": '{ "languages": ["en", "id"] }',
+    "src/settings.ts": 'const LANGS = load("langs.json").languages;',
+    "src/sign-in.ts": "if (findByPassword(user)) letIn(user);",
+    "src/check.ts": "if (needsKey) return refuse(findByPassword(user));",
+  });
+  expect(
+    "a changed settings file comes with the line that uses it",
+    whatListsAreFor(["langs.json"], snapshot).includes("const LANGS"),
+    true,
+  );
+  expect(
+    "a new entry comes with the others of its kind",
+    whatListsAreFor(["apps/one/app.json"], snapshot).includes("one of 4 files of this kind"),
+    true,
+  );
+  expect("code is no list", whatListsAreFor(["src/check.ts"], snapshot), "");
+  const change = "@@ -1 +1 @@\n+if (needsKey) return refuse(findByPassword(user));";
+  expect(
+    "a refusal comes with the other places that handle the same case",
+    namesNear([change], snapshot, (path) => path === "src/check.ts"),
+    ["findByPassword"],
+  );
 }
 
 function verdict(answer: object) {
