@@ -95,7 +95,24 @@ function brokenIn(fact: Fact): string[] {
   if (fact.kind === "message" && !namesMessage(fact))
     faults.push("The statement doesn't say which message it is about: quote the words a customer sees.");
   if (fact.kind === "task" && steps.length === 0) faults.push("A task needs its steps.");
+  if (fact.kind === "task" && onlyRepeatsItsGoal(fact))
+    faults.push(
+      "The step only says the goal again: say what to click, press, type or call, by the name it has, or leave the fact out.",
+    );
   return faults;
+}
+
+/** What somebody does with a hand, or a name, an address or a call that they can copy. */
+const A_WAY_TO_DO_IT =
+  /\b(?:choose|select|pick|click|double-click|right-click|tap|press|hold|hover|turn|switch|check|clear|drag|drop|swipe|scroll|type|enter|paste|search|call|run|send|visit|go to)\b|\bopen\b.*\blink\b|["“”`/=()<>]/i;
+const NAME_IN_CODE = /\b[a-z]+[A-Z]/;
+
+/** "Embed a booking page", and as its only step "Place the booking page in your page". */
+function onlyRepeatsItsGoal({ steps, labels }: Fact): boolean {
+  const [step = "", ...others] = steps;
+  if (others.length > 0 || step === "") return false;
+  if (A_WAY_TO_DO_IT.test(step) || NAME_IN_CODE.test(step)) return false;
+  return !labels.some((label) => step.includes(label));
 }
 
 /** Some words of the message, in quotes or as one of the labels says them. */
