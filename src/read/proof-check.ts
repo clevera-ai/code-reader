@@ -8,7 +8,7 @@ import { isChangedLine } from "../update/diffs.ts";
 import type { Proof } from "./answers.ts";
 import { tidyFact } from "./fact-text.ts";
 import { faultsIn, withinLimits } from "./faults.ts";
-import { partsLostWithoutReason } from "./kept-parts.ts";
+import { partsLostWithoutReason, withEntriesBack } from "./kept-parts.ts";
 import { usesControl } from "./main-tasks.ts";
 import type { ShownText } from "./quotes.ts";
 import type { ToldFact } from "./reading.ts";
@@ -29,13 +29,15 @@ interface Before {
   /** The approved fact that this one corrects. */
   old: Fact | undefined;
   diffs: string[];
+  /** After the last try there is nobody left who could put back what was left out. */
+  isLast: boolean;
 }
 
 export function judgeProof(
   told: ToldFact,
   proof: Proof,
   shown: ShownText,
-  { controls, old, diffs }: Before,
+  { controls, old, diffs, isLast }: Before,
 ): Judgement {
   const written = proof.result === "right" ? told.fact : tidied(proof.fact[0]);
   if (!written)
@@ -44,10 +46,11 @@ export function judgeProof(
   const inPlace = told.placed ? { ...written, area: told.fact.area } : written;
   // Of a fact a person approved, only what the change made wrong is corrected.
   const isKnown = told.change !== "new";
-  const fact = isKnown
+  const corrects = isKnown && diffs.length > 0 ? old : undefined;
+  const asWritten = isKnown
     ? { ...inPlace, route: told.fact.route }
     : { ...inPlace, ...whatItTakes(proof, shown) };
-  const corrects = isKnown && diffs.length > 0 ? old : undefined;
+  const fact = corrects && isLast ? withEntriesBack(corrects, asWritten, proof, diffs) : asWritten;
   const grave = [
     ...madeUpLines(proof, shown),
     ...(isKnown ? [] : unfinished(proof, fact, controls, shown)),

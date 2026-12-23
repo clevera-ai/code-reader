@@ -8,7 +8,7 @@ import type { Doubt, MainTask, Reading, ToldFact } from "../read/reading.ts";
 import type { NotedUnit, ReadingPlan } from "../types.ts";
 
 export interface SavedReading {
-  format: "reading 2";
+  format: "reading 3";
   commit: string;
   plan: ReadingPlan;
   plannedFiles: number;
@@ -21,7 +21,7 @@ export interface SavedReading {
 /** Null when it is larger than Clevera accepts; the run then goes on without. */
 export function lockReading(reading: Reading, treeId: string): string | null {
   const saved: SavedReading = {
-    format: "reading 2",
+    format: "reading 3",
     commit: reading.snapshot.commit,
     plan: reading.plan,
     plannedFiles: reading.plannedFiles,
@@ -37,5 +37,5 @@ export function lockReading(reading: Reading, treeId: string): string | null {
 /** Null when it can't be opened or was saved by a reader that worked differently. */
 export function openReading(sealed: string, treeId: string): SavedReading | null {
   const saved = open(sealed, treeId) as SavedReading | null;
-  return saved?.format === "reading 2" ? saved : null;
+  return saved?.format === "reading 3" ? saved : null;
 }

@@ -74,6 +74,34 @@ const WHOLE = factSaying(
   "A refund is made for every seat, only if the policy allows it and the payment went through.",
 );
 
+/** The reader forgets the plan, and says of the colour what is true of the price. */
+async function entriesAfterCorrection() {
+  const price = { name: "Blank price", value: "Clears it." };
+  const known = {
+    ...SHORTER,
+    statement: "A refund is made for one seat if the payment went through.",
+    plans: ["Business"],
+    values: [price, { name: "Blank colour", value: "Resets to 1." }],
+  };
+  const fact = { ...SHORTER, values: [price, { name: "Blank colour", value: "Clears it." }] };
+  const gone = [{ what: "for one seat", line: CHANGED_LINE }];
+  const lines = {
+    decided_by: LINE,
+    met_at: LINE,
+    finished_by: { controls: [], line: "" },
+    way: [CHANGED_LINE],
+  };
+  const proof = { ref: "f1", ...lines, needs: [], gone, result: "right", look_up: [], fact: [] };
+  const reading = await makeReading({ [FILE]: LINE }, () => ({ proofs: [proof] }), {
+    known: { known },
+    diffs: { [FILE]: CHANGED_LINE },
+  });
+  tell(reading, { id: "known", fact, change: "meaning", why: "", unit: "unit", files: [FILE] });
+  await proveNewTexts(reading);
+  const { statement, plans, values } = reading.told.get("known")!.fact;
+  return { statement, plans, values };
+}
+
 /** An approved fact keeps what no changed line made false; and news that a corrected fact tells don't come twice. */
 async function checkCorrections(): Promise<void> {
   const correctedWith = async (answers: object[]) => {
@@ -96,6 +124,16 @@ async function checkCorrections(): Promise<void> {
   );
   const gone = [{ what: "only if the policy allows it", line: CHANGED_LINE }];
   expect("or goes with the line that ended it", await correctedWith([{ gone }]), SHORTER.statement);
+
+  const entries = await entriesAfterCorrection();
+  expect("a plan and a value that went missing come back, and the correction stays", entries, {
+    statement: SHORTER.statement,
+    plans: ["Business"],
+    values: [
+      { name: "Blank price", value: "Clears it." },
+      { name: "Blank colour", value: "Resets to 1." },
+    ],
+  });
   const way = ["type Refund = string;"];
   expect(
     "a correction without a way from the change is not made",
@@ -108,6 +146,11 @@ async function checkCorrections(): Promise<void> {
   await joinNews(twice);
   expect("news that a corrected fact tells already are dropped", saidIn(twice), [
     ["known", "meaning", BOTH.statement],
+  ]);
+  keepKnownText(twice, twice.told.get("known")!);
+  expect("and come back when the correction doesn't hold", saidIn(twice), [
+    ["fresh", "new", NEWS.statement],
+    ["known", "same", KNOWN.statement],
   ]);
 }
 

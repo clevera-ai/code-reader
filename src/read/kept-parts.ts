@@ -12,6 +12,7 @@ import { wordsOf } from "./likeness.ts";
 const MOST_OF = 0.6;
 /** "cancel" and "cancelling" are one word here. */
 const SAME_BEGINNING = 5;
+type Value = Fact["values"][number];
 const LISTS = ["steps", "values", "roles", "plans", "needs"] as const;
 
 /** The parts of the old text that the new one doesn't have any more, word for word as they were. */
@@ -22,7 +23,17 @@ export function partsLeftOut(old: Fact, now: Fact): string[] {
   const entries = LISTS.flatMap((list) =>
     old[list].map((entry) => (typeof entry === "string" ? entry : valueText(entry))),
   );
-  return [...clauses, ...entries].filter((part) => shareIn(beginnings, part) < MOST_OF);
+  const changed = old.values.filter((value) => hasOtherValue(value, now)).map(valueText);
+  const missing = [...clauses, ...entries].filter((part) => shareIn(beginnings, part) < MOST_OF);
+  return [...new Set([...missing, ...changed])];
+}
+
+/** Values are often worded alike, so "Disc: resets to 1" is held against what the new text says of the disc and nothing else. */
+function hasOtherValue({ name, value }: Value, now: Fact): boolean {
+  const same = now.values.filter((other) => other.name === name);
+  if (same.length === 0) return false;
+  const beginnings = new Set([...wordsOf(same.map((other) => other.value).join(" "))].map(beginningOf));
+  return shareIn(beginnings, value) < MOST_OF;
 }
 
 /**
@@ -32,7 +43,7 @@ export function partsLeftOut(old: Fact, now: Fact): string[] {
 export function partsLostWithoutReason(old: Fact, now: Fact, { gone }: Proof, diffs: string[]): string[] {
   const outdated = numbersMoved(diffs, "-", "+");
   const brought = numbersMoved(diffs, "+", "-");
-  const isReplaced = ({ name, value }: Fact["values"][number]) =>
+  const isReplaced = ({ name, value }: Value) =>
     now.values.some(
       (other) => other.name === name && numbersIn(other.value).some((each) => brought.has(each)),
     ) && numbersIn(value).length > 0;
@@ -45,6 +56,27 @@ export function partsLostWithoutReason(old: Fact, now: Fact, { gone }: Proof, di
   });
 }
 
+/**
+ * A role, a plan, a condition or a value that was left out without a reason needs no writer to come back: it is an entry of its
+ * own. So a correction that is right isn't thrown away because "Business plan" went missing on the way.
+ */
+export function withEntriesBack(old: Fact, now: Fact, proof: Proof, diffs: string[]): Fact {
+  const lost = new Set(partsLostWithoutReason(old, now, proof, diffs));
+  const allOf = (list: "roles" | "plans" | "needs") => [
+    ...now[list],
+    ...old[list].filter((entry) => lost.has(entry)),
+  ];
+  const values = old.values.filter((value) => lost.has(valueText(value)));
+  const names = new Set(values.map(({ name }) => name));
+  return {
+    ...now,
+    roles: allOf("roles"),
+    plans: allOf("plans"),
+    needs: allOf("needs"),
+    values: [...now.values.filter(({ name }) => !names.has(name)), ...values],
+  };
+}
+
 /** Numbers on lines with one sign, and on none with the other. */
 function numbersMoved(diffs: string[], from: "-" | "+", to: "-" | "+"): Set<string> {
   const lines = diffs.flatMap((diff) => diff.split("\n"));
@@ -54,7 +86,7 @@ function numbersMoved(diffs: string[], from: "-" | "+", to: "-" | "+"): Set<stri
   return new Set([...numbersOn(from)].filter((number) => !others.has(number)));
 }
 
-const valueText = ({ name, value }: Fact["values"][number]): string => `${name}: ${value}`;
+const valueText = ({ name, value }: Value): string => `${name}: ${value}`;
 
 const numbersIn = (value: unknown): string[] => JSON.stringify(value).match(/\p{Nd}+/gu) ?? [];
 

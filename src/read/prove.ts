@@ -27,7 +27,7 @@ import {
 import { judgeProof } from "./proof-check.ts";
 import { ShownText } from "./quotes.ts";
 import { askSafely } from "./read-units.ts";
-import { keepKnownText, type Reading, SHARED_UNIT, type ToldFact } from "./reading.ts";
+import { type Reading, SHARED_UNIT, takeBack, type ToldFact } from "./reading.ts";
 import { forEachTogether, groupsOf } from "./together.ts";
 
 const ROUNDS = 3;
@@ -44,6 +44,14 @@ export interface Claim {
 
 /** All that has no proof yet, or only what was found in one unit. */
 export async function proveNewTexts(reading: Reading, inUnit?: string): Promise<void> {
+  const before = new Set(reading.told.keys());
+  await proveOpen(reading, inUnit);
+  // News come back when the correction they went into doesn't hold, and then have to prove themselves.
+  if ([...reading.told.values()].some(({ id, proven }) => !proven && !before.has(id)))
+    await proveOpen(reading, inUnit);
+}
+
+async function proveOpen(reading: Reading, inUnit?: string): Promise<void> {
   const open = [...reading.told.values()].filter(
     ({ change, proven, unit }) =>
       (change === "new" || change === "meaning") && !proven && (inUnit === undefined || unit === inUnit),
@@ -96,10 +104,9 @@ async function proveGroup(reading: Reading, unit: Part, claims: Claim[]): Promis
   }
   for (const { told } of claims) {
     if (told.proven || !reading.told.has(told.id)) continue;
-    // Nobody could show the news, or a correction that keeps the rest: then what a person approved stays.
+    // Nobody could show the news, or a correction that keeps the rest. A fact that came back into the code has no older text.
     if (told.change === "new") reading.told.delete(told.id);
-    else if (reading.known.has(told.id)) keepKnownText(reading, told);
-    else told.proven = true;
+    else if (!takeBack(reading, told)) told.proven = true;
   }
 }
 
@@ -206,6 +213,7 @@ function settle(
       controls: told.tasks.flatMap((id) => reading.tasks.get(id)?.controls ?? []),
       old: reading.known.get(told.id),
       diffs,
+      isLast: next.isLast,
     });
     if (fact) told.fact = fact;
     if (next.isFirst && told.change === "new")
@@ -217,9 +225,8 @@ function settle(
 }
 
 function drop(reading: Reading, told: ToldFact): void {
-  if (reading.known.has(told.id)) return keepKnownText(reading, told);
   // A main task that it told is asked for once more.
-  reading.told.delete(told.id);
+  if (!takeBack(reading, told)) reading.told.delete(told.id);
 }
 
 /** Now it is sure which control finishes them. */

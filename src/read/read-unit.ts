@@ -122,6 +122,7 @@ function recordPresent(
       change,
       why: why || before.why,
       proven: change === "wording",
+      provenBefore: before.change === "meaning" && before.proven ? before.fact : before.provenBefore,
       checked: true,
     });
   } else {

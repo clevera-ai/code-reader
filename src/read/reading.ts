@@ -29,6 +29,10 @@ export interface ToldFact extends Evidence {
   isNews: boolean;
   /** Why it may not leave the run as it is worded; empty when it may. */
   held: string[];
+  /** News that went into this correction. They come back when it doesn't hold. */
+  covers: ToldFact[];
+  /** The correction as it was proven, while a later one waits for its own proof. */
+  provenBefore: Fact | null;
 }
 
 /** Something a customer comes to a screen to do. It is remembered from the start, so that no later step can lose it. */
@@ -117,6 +121,8 @@ export function tell(
     tasks: [],
     held: [],
     isNews: false,
+    covers: [],
+    provenBefore: null,
     ...told,
   });
   reading.doubts.delete(told.id);
@@ -125,12 +131,32 @@ export function tell(
 
 /** The change to a known fact is taken back. */
 export function keepKnownText(reading: Reading, told: ToldFact): void {
+  for (const news of told.covers) reading.told.set(news.id, news);
+  told.covers = [];
+  told.provenBefore = null;
   told.fact = plainFact(reading.known.get(told.id)!);
   told.change = "same";
   told.why = "";
   told.proven = true;
   // Once checked it stays checked: a question of the checker may be what led to the change.
   told.checked ||= !reading.unchecked.has(told.id);
+}
+
+/**
+ * A correction found no proof: back to the one that was proven before it, else to what a person approved. The old text doesn't
+ * tell the news that went into the correction, so nobody may drop them as known. False when there is no older text.
+ */
+export function takeBack(reading: Reading, told: ToldFact): boolean {
+  if (told.provenBefore) {
+    told.fact = told.provenBefore;
+    told.provenBefore = null;
+    told.proven = true;
+    return true;
+  }
+  if (!reading.known.has(told.id)) return false;
+  for (const news of told.covers) news.compared = true;
+  keepKnownText(reading, told);
+  return true;
 }
 
 export function doubt(reading: Reading, id: string, unit: string, why: string): void {

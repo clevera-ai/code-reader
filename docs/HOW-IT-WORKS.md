@@ -84,7 +84,7 @@ The questions are Markdown files in [`src/read/prompts/`](../src/read/prompts). 
 
 Two things are easily passed over, so our own code points them out ([`evidence-checks.ts`](../src/read/evidence-checks.ts)): a condition around a quoted control that the model said nothing about, up to the page that shows it ([`shown-by.ts`](../src/read/shown-by.ts)), and a line that stands only in a description of the API, which may be older than the code.
 
-A correction of a fact you approved has to keep everything that no changed line made false. [`kept-parts.ts`](../src/read/kept-parts.ts) lists what the new text leaves out, and each of those parts needs the line that ended it. Without one, your text stays. Nor does a fact go as a repeat of another one while it has a number that the other one lacks: a limit, a period or a price would be lost.
+A correction of a fact you approved has to keep everything that no changed line made false. [`kept-parts.ts`](../src/read/kept-parts.ts) lists what the new text leaves out, and each of those parts needs the line that ended it. Without one, a role, a plan, a condition or a value that went missing is put back as you approved it, and for anything else your text stays. When a correction doesn't hold, the news that had gone into it come back as facts of their own, so that no change is lost with it; and a correction that was proven once is not given up for a later one without proof. Nor does a fact go as a repeat of another one while it has a number that the other one lacks: a limit, a period or a price would be lost.
 
 Known facts that no change touched don't go through this. You approved them.
 
