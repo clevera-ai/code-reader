@@ -76,13 +76,13 @@ The questions are Markdown files in [`src/read/prompts/`](../src/read/prompts). 
 [`src/read/prove.ts`](../src/read/prove.ts) asks for nothing but evidence, on a first reading right after a unit was read. For each new fact, and for what a change made of a known one, the model copies
 
 - the line that decides it, and the line where a customer meets it;
-- for a task, the control that finishes it. Our code checks that a step uses it;
+- for a task, the control that finishes it. Our code checks that a step uses it and that it is in the code. Only what comes after it may have no text there, such as a question of the browser;
 - a line for every role, plan and other thing that must be true before. These become the fields `roles`, `plans` and `needs` of the fact, and what has no line is left out;
 - in an update, the lines by which the change gets to a customer, starting with the changed one. A type or a filter that nothing uses gets to nobody. What else uses the functions next to a changed line is looked up beforehand ([`used-near.ts`](../src/update/used-near.ts)): when one check refuses, another may let the customer go on.
 
 [`proof-check.ts`](../src/read/proof-check.ts) looks up each line in the code we showed ([`quotes.ts`](../src/read/quotes.ts)) and tells the model what is wrong. [`faults.ts`](../src/read/faults.ts) finds texts nobody could read: too long, with a placeholder, with pieces of JSON. They are written again, never cut off. When the deciding line is somewhere else, the model names what to search for, and [`select/find-lines.ts`](../src/select/find-lines.ts) finds it for the next round. After three rounds, a new fact without proof is dropped.
 
-A correction of a fact you approved has to keep everything that no changed line made false. [`kept-parts.ts`](../src/read/kept-parts.ts) lists what the new text leaves out, and each of those parts needs the line that ended it. Without one, your text stays.
+A correction of a fact you approved has to keep everything that no changed line made false. [`kept-parts.ts`](../src/read/kept-parts.ts) lists what the new text leaves out, and each of those parts needs the line that ended it. Without one, your text stays. Nor does a fact go as a repeat of another one while it has a number that the other one lacks: a limit, a period or a price would be lost.
 
 Known facts that no change touched don't go through this. You approved them.
 

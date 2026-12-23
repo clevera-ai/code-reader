@@ -21,7 +21,7 @@ export function whatListsAreFor(paths: string[], snapshot: Snapshot): string {
       const others = ofTheSameKind(path, snapshot);
       if (others.length >= FEWEST_OF_A_KIND) {
         const some = others.slice(0, NAMED).join(", ");
-        return `${path} is one of ${others.length + 1} files of this kind, such as ${some}.`;
+        return `${path} is one of ${others.length + 1} files of this kind, such as ${some}. Customers meet it where they meet those.`;
       }
       const places = placesNaming(name, snapshot, (other) => paths.includes(other));
       return places.map((place) => `${path} is used in ${place.path}:\n${place.lines}`);
