@@ -9,7 +9,7 @@
  */
 import { placesNaming } from "../select/find-lines.ts";
 import { ruleFilesFor } from "./app-rules.ts";
-import { changeBehind, diffsOf, questionAbout } from "./change-behind.ts";
+import { changeBehind, diffsOf, namesBehindNews, questionAbout } from "./change-behind.ts";
 import { PROOFS, type ProofsAnswer } from "./answers.ts";
 import { faultsIn } from "./faults.ts";
 import { inPartsThatFit, type Part, viewOf } from "./parts.ts";
@@ -23,7 +23,6 @@ import {
   shortNames,
   unitFiles,
 } from "./prompt.ts";
-import { forgetTasksOf } from "./main-tasks.ts";
 import { judgeProof } from "./proof-check.ts";
 import { ShownText } from "./quotes.ts";
 import { askSafely } from "./read-units.ts";
@@ -79,6 +78,10 @@ async function proveGroup(reading: Reading, unit: Part, claims: Claim[]): Promis
   for (const { told } of claims) {
     told.proven = false;
     notes.set(told.id, faultsIn(told.fact).join(" "));
+  }
+  for (const name of namesBehindNews(reading, unit, claims)) {
+    const isInView = (path: string) => unit.files.includes(path);
+    found.set(name, placesText(reading, name, isInView));
   }
   for (let round = 1; round <= ROUNDS; round++) {
     const isLast = round === ROUNDS;
@@ -211,7 +214,7 @@ function settle(
 
 function drop(reading: Reading, told: ToldFact): void {
   if (reading.known.has(told.id)) return keepKnownText(reading, told);
-  forgetTasksOf(reading, told);
+  // A main task that it told is asked for once more.
   reading.told.delete(told.id);
 }
 

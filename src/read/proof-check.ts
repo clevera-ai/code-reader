@@ -49,6 +49,9 @@ export function judgeProof(
   const grave = [
     ...madeUpLines(proof, fact, shown),
     ...(isKnown ? [] : unfinished(proof, fact)),
+    ...(told.tasks.length > 0 && (fact.kind !== "task" || fact.steps.length === 0)
+      ? ["This is what tells customers how to do it: keep it a task, with all its steps."]
+      : []),
     ...(told.isNews || corrects ? unreached(proof, diffs, shown) : []),
     ...(corrects ? lost(corrects, fact, proof, diffs) : []),
   ];

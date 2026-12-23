@@ -1,7 +1,7 @@
 /**
  * The main tasks of the app: what customers come to each screen to do. The reader lists them before it writes anything else, and
  * they are remembered here until the end, each with the control that finishes it. A fact may only take the place of another
- * when it still tells its tasks to that control. Only what the code itself says can't be done is forgotten.
+ * when it still tells its tasks to that control. One that gets lost all the same is written once more (`lost-tasks.ts`).
  */
 import { randomBytes } from "node:crypto";
 import type { Fact } from "../types.ts";
@@ -18,11 +18,6 @@ export function remember(
   const id = randomBytes(6).toString("hex");
   reading.tasks.set(id, { id, does, control, unit, files });
   return id;
-}
-
-/** The code says that no customer can do this. */
-export function forgetTasksOf(reading: Reading, { tasks }: ToldFact): void {
-  for (const id of tasks) reading.tasks.delete(id);
 }
 
 const plain = (text: string): string =>

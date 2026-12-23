@@ -8,7 +8,7 @@ We already know these facts:
 
 Write under "facts" only what is news to a customer because of this change: something they can do, see or are told now and could not before, or a limit, condition or option that was not there before. For each, copy into "changed_line" the one removed or added line that brought it, exactly as it stands above.
 
-Two things are news though they look small. One more entry in a list that customers choose from, such as a language, an app to connect or a payment provider, also when only a settings file, a list or a new file beside others of its kind names it: tell what they can choose now and where. And a rule that a repair makes hold, when no known fact tells it and a customer would plan by it: who is offered what, whose setting counts, what is kept or sent. Tell the rule itself.
+Two things are news though they look small. One more entry in a list that customers choose from, such as a language, an app to connect or a payment provider, also when only a settings file, a list or a new file beside others of its kind names it: tell what they can choose, what it is for and where, as a "setting" and not as a task. And a rule that a repair makes hold, when no known fact tells it and a customer would plan by it: who is offered what, whose setting counts, what is kept or sent. Tell the rule itself.
 
 Otherwise the bar is high. Most changes bring nothing, and then "facts" is empty. Nothing is news when
 

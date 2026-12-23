@@ -1,5 +1,6 @@
 /** In an update, what a proof is held against: the change, and what the person approved before it. */
 import { whatListsAreFor } from "../update/list-files.ts";
+import { namesNear } from "../update/used-near.ts";
 import { withRelated } from "../update/whole-change.ts";
 import { partsLeftOut } from "./kept-parts.ts";
 import { promptFrom } from "./prompt.ts";
@@ -54,4 +55,15 @@ export function withUses(reading: Reading, change: string, files: string[]): str
   const changed = files.filter((path) => changesOf(reading, path).length > 0);
   const uses = whatListsAreFor(changed, reading.snapshot);
   return uses === "" ? change : `${change}\n\n${uses}`;
+}
+
+/** What else uses the functions next to the changed lines that news rest on. */
+export function namesBehindNews(
+  reading: Reading,
+  unit: { files: string[] },
+  claims: { told: ToldFact }[],
+): string[] {
+  const files = new Set(claims.flatMap(({ told }) => (told.isNews ? told.files : [])));
+  const diffs = [...files].flatMap((path) => reading.diffs.get(path) ?? []);
+  return namesNear(diffs, reading.snapshot, (path) => unit.files.includes(path));
 }
