@@ -20,17 +20,41 @@ export function partsLeftOut(old: Fact, now: Fact): string[] {
   const beginnings = new Set([...words].map(beginningOf));
   const clauses = old.statement.split(/[,;:()–—]\s*|[.!?]\s+/).map((clause) => clause.replace(/[.!?]$/, ""));
   const entries = LISTS.flatMap((list) =>
-    old[list].map((entry) => (typeof entry === "string" ? entry : `${entry.name}: ${entry.value}`)),
+    old[list].map((entry) => (typeof entry === "string" ? entry : valueText(entry))),
   );
   return [...clauses, ...entries].filter((part) => shareIn(beginnings, part) < MOST_OF);
 }
 
-/** Those of them that no changed line made false. */
+/**
+ * Those of them that no changed line made false. A number needs nobody to say so when the change took it
+ * out of the code, or when the same value now has one that the change brought.
+ */
 export function partsLostWithoutReason(old: Fact, now: Fact, { gone }: Proof, diffs: string[]): string[] {
+  const outdated = numbersMoved(diffs, "-", "+");
+  const brought = numbersMoved(diffs, "+", "-");
+  const isReplaced = ({ name, value }: Fact["values"][number]) =>
+    now.values.some(
+      (other) => other.name === name && numbersIn(other.value).some((each) => brought.has(each)),
+    ) && numbersIn(value).length > 0;
+  const replaced = new Set(old.values.filter(isReplaced).map(valueText));
   const founded = gone.filter(({ line }) => isChangedLine(line, diffs));
   const named = founded.map(({ what }) => new Set([...wordsOf(what)].map(beginningOf)));
-  return partsLeftOut(old, now).filter((part) => !named.some((words) => shareIn(words, part) >= MOST_OF));
+  return partsLeftOut(old, now).filter((part) => {
+    const isOutdated = replaced.has(part) || numbersIn(part).some((number) => outdated.has(number));
+    return !isOutdated && !named.some((words) => shareIn(words, part) >= MOST_OF);
+  });
 }
+
+/** Numbers on lines with one sign, and on none with the other. */
+function numbersMoved(diffs: string[], from: "-" | "+", to: "-" | "+"): Set<string> {
+  const lines = diffs.flatMap((diff) => diff.split("\n"));
+  const numbersOn = (sign: string) =>
+    new Set(lines.filter((line) => line.startsWith(sign)).flatMap(numbersIn));
+  const others = numbersOn(to);
+  return new Set([...numbersOn(from)].filter((number) => !others.has(number)));
+}
+
+const valueText = ({ name, value }: Fact["values"][number]): string => `${name}: ${value}`;
 
 const numbersIn = (value: unknown): string[] => JSON.stringify(value).match(/\p{Nd}+/gu) ?? [];
 

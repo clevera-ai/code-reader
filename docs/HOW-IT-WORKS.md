@@ -31,9 +31,9 @@ From here on [`src/heartbeat.ts`](../src/heartbeat.ts) reports the progress ever
 
 [`src/fetch/snapshot.ts`](../src/fetch/snapshot.ts) then decides about every file:
 
-1. Rules leave out what must not or need not be read. Each rule states its reason: by name in [`left-out.ts`](../src/select/left-out.ts), by folder in [`left-out-by-place.ts`](../src/select/left-out-by-place.ts), by content in [`left-out-by-content.ts`](../src/select/left-out-by-content.ts).
+1. Rules leave out what must not or need not be read. Each rule states its reason: by name in [`left-out.ts`](../src/select/left-out.ts), by folder in [`left-out-by-place.ts`](../src/select/left-out-by-place.ts), by content in [`left-out-by-content.ts`](../src/select/left-out-by-content.ts). Parts of screens that no other file uses any more are left out too ([`unused-parts.ts`](../src/select/unused-parts.ts)): no customer ever sees them.
 2. [`src/protect/secrets.ts`](../src/protect/secrets.ts) hides secrets in what is left.
-3. Translation files are taken apart, so that each text goes along with the screen that shows it ([`wording.ts`](../src/select/wording.ts)).
+3. Translation files are taken apart, so that each text goes along with the screen that shows it ([`wording.ts`](../src/select/wording.ts)). An app with several languages is read in English when it has most of its texts in English ([`source-wording.ts`](../src/select/source-wording.ts)).
 
 ### 4. The reading gets a starting point
 
@@ -81,6 +81,8 @@ The questions are Markdown files in [`src/read/prompts/`](../src/read/prompts). 
 - in an update, the lines by which the change gets to a customer, starting with the changed one. A type or a filter that nothing uses gets to nobody. What else uses the functions next to a changed line is looked up beforehand ([`used-near.ts`](../src/update/used-near.ts)): when one check refuses, another may let the customer go on.
 
 [`proof-check.ts`](../src/read/proof-check.ts) looks up each line in the code we showed ([`quotes.ts`](../src/read/quotes.ts)) and tells the model what is wrong. [`faults.ts`](../src/read/faults.ts) finds texts nobody could read: too long, with a placeholder, with pieces of JSON. They are written again, never cut off. When the deciding line is somewhere else, the model names what to search for, and [`select/find-lines.ts`](../src/select/find-lines.ts) finds it for the next round. After three rounds, a new fact without proof is dropped.
+
+Two things are easily passed over, so our own code points them out ([`evidence-checks.ts`](../src/read/evidence-checks.ts)): a condition around the quoted control that the model said nothing about, and a line that stands only in a description of the API, which may be older than the code.
 
 A correction of a fact you approved has to keep everything that no changed line made false. [`kept-parts.ts`](../src/read/kept-parts.ts) lists what the new text leaves out, and each of those parts needs the line that ended it. Without one, your text stays. Nor does a fact go as a repeat of another one while it has a number that the other one lacks: a limit, a period or a price would be lost.
 
