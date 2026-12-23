@@ -32,15 +32,21 @@ const plain = (text: string): string =>
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 
+/** A step may say a control in its own order: "Send GET or POST to /pages" uses "GET /pages". */
+const SHARE_OF_WORDS = 2 / 3;
+
 /** Does one of the steps use one of these controls? */
 export const usesControl = (fact: Fact, controls: string[]): boolean =>
   controls.some((control) => usesOne(fact, control));
 
 function usesOne({ steps }: Fact, control: string): boolean {
-  const wanted = plain(control);
+  const words = [...new Set(plain(control).split(" "))].filter((word) => word !== "");
   // A control without letters is an icon such as "+", and only its signs can be compared.
-  if (wanted === "") return control.trim() !== "" && steps.some((step) => step.includes(control.trim()));
-  return steps.some((step) => ` ${plain(step)} `.includes(` ${wanted} `));
+  if (words.length === 0) return control.trim() !== "" && steps.some((step) => step.includes(control.trim()));
+  return steps.some((step) => {
+    const said = new Set(plain(step).split(" "));
+    return words.filter((word) => said.has(word)).length >= words.length * SHARE_OF_WORDS;
+  });
 }
 
 /** May this text stand for the tasks of all these facts? Only when it goes to the end of each. */
