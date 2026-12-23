@@ -158,7 +158,8 @@ export class OpenAI {
     if (!response) return { failed: true };
     this.#pace.heard(accountLimits(response.headers));
     if (response.status === 429) {
-      if (body?.error?.code === "insufficient_quota") throw new ModelError("refused");
+      // The account has no money left. Waiting doesn't help, so this is not a limit to slow down for.
+      if (body?.error?.type === "insufficient_quota") throw new ModelError("refused");
       if (body?.error?.message?.startsWith("Request too large")) throw new ModelError("too large");
       return { limited: true, seconds: pauseAskedFor(response.headers) };
     }
