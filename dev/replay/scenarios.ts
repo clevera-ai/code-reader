@@ -213,6 +213,19 @@ export const SCENARIOS: Record<string, (replay: Replay) => Promise<void>> = {
     models.faults = NO_FAULTS;
   },
 
+  /** A whole reading that costs more than one run may: at the end nothing is unread and no fact is unchecked. */
+  async firstOverCap(replay) {
+    const { clevera } = replay.world;
+    const before = clevera.caps;
+    clevera.readEverything = true;
+    clevera.caps = { first: replay.usdOfFirstReading / 3, update: replay.usdOfFirstReading / 3 };
+    await replay.runOnce(replay.head);
+    replay.expect(!clevera.latest!.receipt.complete, "this reading is larger than its limit");
+    await replay.goTo(replay.head, "a whole reading over the limit", 20);
+    replay.expect(clevera.latest!.receipt.facts_unchecked === 0, "every fact was checked in the end");
+    clevera.caps = before;
+  },
+
   /** The run's own time limit: it ends with a result, and the next one goes on. */
   async outOfTime(replay) {
     replay.world.clevera.readEverything = true;
