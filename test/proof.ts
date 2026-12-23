@@ -44,6 +44,10 @@ export async function checkProof(): Promise<void> {
   );
   expect("and proves the fact", found, [[LIMIT.statement, true]]);
 
+  const inWords: string[] = [];
+  await saidAfter([{ ...lookUp, look_up: ["What Limits.mostSeats() returns"] }, {}], inWords);
+  expect("a name inside a question is looked up too", inWords[1].includes("return 5;"), true);
+
   const changed = (change: ToldFact["change"]) => ({ change, known: { fact: LIMIT } });
   expect("a known fact is never asked for proof", await saidAfter([], [], changed("same")), [
     [LONGER.statement, true],

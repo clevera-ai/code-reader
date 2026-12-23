@@ -23,9 +23,27 @@ export interface Place {
   lines: string;
 }
 
-/** Definitions first. `isShown`: files the reader has in view already. */
+/**
+ * `isShown`: files the reader has in view already. When nothing is called what was asked for, as in `Accounts.showLogin(_:)`
+ * or "what opens showLogin", the names of code in it are looked for, the last one first.
+ */
 export function placesNaming(name: string, snapshot: Snapshot, isShown: (path: string) => boolean): Place[] {
-  const wanted = name.trim();
+  for (const wanted of [name.trim(), ...codeNamesIn(name).toReversed()]) {
+    const places = placesOf(wanted, snapshot, isShown);
+    if (places.length > 0) return places;
+  }
+  return [];
+}
+
+/** `showLogin`, `max_seats`, `MAX_SEATS`, `LoginView`, and not the words of a sentence. */
+function codeNamesIn(text: string): string[] {
+  return (text.match(/[\p{L}_$][\p{L}\p{N}_$]*/gu) ?? []).filter((word) =>
+    /\p{Ll}\p{Lu}|[^_]_[^_]/u.test(word),
+  );
+}
+
+/** Definitions first. */
+function placesOf(wanted: string, snapshot: Snapshot, isShown: (path: string) => boolean): Place[] {
   if (wanted.length < SHORTEST_NAME) return [];
   const found: (Place & { isDefinition: boolean })[] = [];
   for (const { path, text } of snapshot.files.values()) {
