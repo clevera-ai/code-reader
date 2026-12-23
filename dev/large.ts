@@ -2,6 +2,7 @@
  * A made-up repository with hundreds of thousands of files, to see that time and memory grow in step with its size:
  * `node dev/large.ts 100000`, then with twice as many.
  */
+import { NO_PLAN } from "../src/read/plan.ts";
 import { Readable } from "node:stream";
 import { readCommit } from "../src/fetch/snapshot.ts";
 import { checkFacts } from "../src/protect/safety-check.ts";
@@ -10,10 +11,9 @@ import { mapOf } from "../src/select/map.ts";
 import { makeUnits } from "../src/select/units.ts";
 import { notesOf } from "../test/units.ts";
 import { tarOf } from "../test/make-snapshot.ts";
-import type { Fact, ReadingPlan } from "../src/types.ts";
+import type { Fact } from "../src/types.ts";
 
 const FILES_IN_A_FOLDER = 20;
-const EVERYTHING: ReadingPlan = { product: "", shared: [], skip: [], rules: { rules: [], hashes: {} } };
 const count = Number(process.argv[2] ?? 100_000);
 
 /** Screens, each with parts it uses, in 50 apps with texts of their own. */
@@ -63,7 +63,7 @@ const snapshot = await readCommit(archive(false), "0");
 step(`read ${snapshot.files.size} files`);
 mapOf(snapshot);
 step("map");
-const units = makeUnits(snapshot, EVERYTHING, null);
+const units = makeUnits(snapshot, NO_PLAN, null);
 step(`${units.length} units`);
 mostUsefulFirst(units, snapshot);
 step("order");
@@ -92,6 +92,6 @@ step(`${safe.size} of 10000 facts safe`);
 const notes = notesOf(snapshot, units);
 const renamed = await readCommit(archive(true), "1");
 step("read again, all renamed");
-const next = makeUnits(renamed, EVERYTHING, notes);
+const next = makeUnits(renamed, NO_PLAN, notes);
 const known = new Set(units.map((unit) => unit.id));
 step(`${next.filter((unit) => known.has(unit.id)).length} of ${next.length} units kept`);

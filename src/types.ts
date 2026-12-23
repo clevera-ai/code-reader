@@ -134,19 +134,24 @@ export interface ReadingPlan {
   /** A file, or a folder with everything in it. */
   skip: { path: string; reason: string }[];
   /** Goes along with every unit too. */
-  rules: AccessRules;
+  appRules: { access: KnownRules; sections: KnownRules };
 }
 
-/** Who may do what in the app, worked out once from all code that decides it (`read/access-rules.ts`). */
-export interface AccessRules {
-  rules: AccessRule[];
+/**
+ * What holds for the whole app, worked out once from all code that decides it (`read/app-rules.ts`): who may do what, and how
+ * a customer gets to each part and what hides it.
+ */
+export interface KnownRules {
+  rules: AppRule[];
   /** The code they were worked out from: path → hash. */
   hashes: Record<string, string>;
 }
 
-export interface AccessRule {
+export interface AppRule {
+  /** An action, or a part of the app. */
   what: string;
-  who: string;
+  /** Who may do it, or how one gets there and when it is there. */
+  rule: string;
   files: string[];
 }
 
@@ -196,7 +201,7 @@ export interface Notes {
   units: NotedUnit[];
   shared: string[];
   /** Notes of an earlier version have none; they are then worked out in the next run that reads something. */
-  rules?: AccessRules;
+  appRules?: ReadingPlan["appRules"];
   /** Where each fact comes from. */
   evidence: Record<string, Evidence>;
   /** Files and folders the plan decided hold nothing for customers, with the reason. */

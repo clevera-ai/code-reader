@@ -16,6 +16,7 @@ import {
   factsIn,
   matchesIn,
   notWorthIt,
+  proofsOf,
   repeatsIn,
   renames,
   touchedBy,
@@ -143,14 +144,14 @@ export class FakeModels {
         return {
           rules: filesIn([ask]).map((file) => ({
             what: "Change this",
-            who: "Admins",
+            rule: "Admins",
             files: [pathOf(file)],
           })),
         };
       case "repeats":
         return repeatsIn(ask, () => this.#random() < HABIT);
-      case "questions":
-        return { drop: [], fix: this.#reworded(ask) };
+      case "prove":
+        return { proofs: proofsOf(texts, ask, this.#random, HABIT) };
       case "weigh":
         return { keep_old: notWorthIt(ask) };
       case "join":
@@ -205,15 +206,6 @@ export class FakeModels {
     });
     const wantsNew = ask.includes('Then write under "facts"');
     return { known, facts: wantsNew ? this.#newFacts(texts, knownIn(ask)) : [] };
-  }
-
-  /** The same said in other words. */
-  #reworded(ask: string): unknown[] {
-    return factsIn(ask).map(({ ref, fact }) => {
-      const sentence = sentenceOf(fact.statement);
-      const statement = sentence === undefined ? fact.statement : statementFor(sentence, this.#random);
-      return { ref, fact: { ...fact, statement, files: [] } };
-    });
   }
 
   /** What the added lines say, and, as a habit, something about code that was there all along. */

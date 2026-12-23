@@ -27,7 +27,7 @@ export function makeNotes(reading: Reading, settled: Settled, released: Set<stri
     plannedFiles: reading.plannedFiles,
     units: [...reading.units.values()],
     shared: reading.plan.shared,
-    rules: reading.plan.rules,
+    appRules: reading.plan.appRules,
     evidence,
     skipped: reading.plan.skip,
     unsettled: settled.unsettled,

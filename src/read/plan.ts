@@ -6,13 +6,16 @@
 import { ModelError } from "../outbound/model-error.ts";
 import type { Checker } from "../outbound/anthropic.ts";
 import { mapOf } from "../select/map.ts";
-import type { AccessRules, ReadingPlan, RepositoryMap, Snapshot } from "../types.ts";
+import type { ReadingPlan, RepositoryMap, Snapshot } from "../types.ts";
 import { PLAN, type PlanAnswer } from "./answers.ts";
 import { shorten } from "./fact-text.ts";
 import { fenced, promptFrom } from "./prompt.ts";
 
-export const NO_RULES: AccessRules = { rules: [], hashes: {} };
-export const NO_PLAN: ReadingPlan = { product: "", shared: [], skip: [], rules: NO_RULES };
+export const NO_RULES: ReadingPlan["appRules"] = {
+  access: { rules: [], hashes: {} },
+  sections: { rules: [], hashes: {} },
+};
+export const NO_PLAN: ReadingPlan = { product: "", shared: [], skip: [], appRules: NO_RULES };
 
 const MOST_ROUNDS = 3;
 const MOST_FOLDERS_A_ROUND = 20;
@@ -94,5 +97,5 @@ function realPlan(answer: PlanAnswer, snapshot: Snapshot): ReadingPlan {
     .filter(({ path }) => path !== "" && paths.some((file) => file === path || file.startsWith(`${path}/`)));
   // A plan that leaves nothing to read is a mistake, not a plan.
   const isLeft = paths.some((file) => !skip.some(({ path }) => file === path || file.startsWith(`${path}/`)));
-  return { product: shorten(answer.product, 400), shared, skip: isLeft ? skip : [], rules: NO_RULES };
+  return { product: shorten(answer.product, 400), shared, skip: isLeft ? skip : [], appRules: NO_RULES };
 }

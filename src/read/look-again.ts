@@ -13,13 +13,11 @@ import { placesItWentTo } from "./moved-text.ts";
 import { recordVerdicts } from "./read-unit.ts";
 import { askSafely } from "./read-units.ts";
 import { type Reading, waitingUnits } from "./reading.ts";
-import { forEachTogether, groupsOf } from "./together.ts";
+import { forEachTogether } from "./together.ts";
 
 const TIMES_AT_HOME = 2;
 const TIMES_ELSEWHERE = 1;
 const GUESSED_PLACES = 2;
-/** Of the changes that are shown with the facts they may touch. */
-const MOST_CHANGE_CHARACTERS = 80_000;
 
 interface AskAgain {
   /** What the checker wants to know. */
@@ -67,16 +65,17 @@ export async function askAgain(
 
 /** Facts whose own unit didn't change, but something they may depend on did. */
 export async function lookAtTouchedFacts(reading: Reading): Promise<void> {
-  const byUnit = new Map<string, string[]>();
-  for (const id of reading.lookAgain.keys()) {
+  // Facts that the same changes may touch are asked about together.
+  const byChange = new Map<string, { unit: string; ids: string[] }>();
+  for (const [id, changes] of reading.lookAgain) {
     const unit = reading.homes.get(id)?.unit ?? reading.guesses.get(id)?.[0];
-    if (unit && !reading.told.has(id) && isRead(reading, unit)) add(byUnit, unit, id);
+    if (!unit || reading.told.has(id) || !isRead(reading, unit)) continue;
+    const key = [unit, ...changes].join("\n");
+    const job = byChange.get(key) ?? { unit, ids: [] };
+    job.ids.push(id);
+    byChange.set(key, job);
   }
-  const sizeOf = (id: string) => (reading.lookAgain.get(id) ?? []).join("").length;
-  const jobs = [...byUnit].flatMap(([unit, ids]) =>
-    groupsOf(ids, sizeOf, MOST_CHANGE_CHARACTERS).map((group) => ({ unit, ids: group })),
-  );
-  await forEachTogether(jobs, async ({ unit, ids }) => {
+  await forEachTogether([...byChange.values()], async ({ unit, ids }) => {
     await askAgain(reading, unit, ids);
   });
 }

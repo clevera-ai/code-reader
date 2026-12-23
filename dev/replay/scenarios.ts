@@ -164,6 +164,41 @@ export const SCENARIOS: Record<string, (replay: Replay) => Promise<void>> = {
     await replay.goTo(added, "menu renamed back");
   },
 
+  /**
+   * A shared component gives up the name of its button, and the page that uses it gives the new one. Only both together show
+   * that facts from other pages, and the one about the component, are out of date.
+   */
+  async sharedLabel(replay) {
+    const folder = replay.sourceFolder();
+    const button = `${folder}/replayButton.${replay.extension()}`;
+    const page = `${replay.sourceFolders().at(-1)!}/replayUser.${replay.extension()}`;
+    const other = `${folder}/replayOther.${replay.extension()}`;
+    const [own, mention] = ["pressing", "choosing"].map((verb) =>
+      replay.chosen((word) => `Open the Column menu by ${verb} ${word} here`, verb),
+    );
+    const files = (buttonText: string, pageText: string) =>
+      new Map([
+        [button, `export const about = "${own}";\n${buttonText}`],
+        [page, `import { button } from "./replayButton";\n${pageText}`],
+        [other, `export const help = "${mention}";\n`],
+      ]);
+    const added = commitWith(
+      replay.folder,
+      replay.head,
+      files('const name = "Column menu";\n', "button();\n"),
+    );
+    await replay.goTo(added, "shared button added");
+    const renamed = commitWith(replay.folder, added, files("", 'button("Feed menu");\n'));
+    await replay.runOnce(renamed);
+    const said = replay.latestMeaningChanges();
+    for (const verb of ["pressing", "choosing"])
+      replay.expect(
+        said.some((text) => text.includes(`Feed menu by ${verb}`)),
+        `a shared button's new name reaches the fact about ${verb}: ${said.join(" | ")}`,
+      );
+    await replay.goTo(added, "shared button renamed back");
+  },
+
   /** Told to stop while reading. */
   async stopped(replay) {
     const { clevera, models } = replay.world;

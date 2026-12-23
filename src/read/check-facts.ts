@@ -7,10 +7,10 @@
 import { ModelError } from "../outbound/model-error.ts";
 import type { Fact } from "../types.ts";
 import { CHECK, type CheckAnswer } from "./answers.ts";
-import { askAboutNew, type Doubtful } from "./ask-about-new.ts";
 import { newFactId, tidyFact } from "./fact-text.ts";
 import { askAgain } from "./look-again.ts";
 import { factLine, fenced, promptFrom, shortNames } from "./prompt.ts";
+import { type Claim, prove } from "./prove.ts";
 import { currentText, plainFact, type Reading, tell, type ToldFact } from "./reading.ts";
 import { writeSafely } from "./safe-words.ts";
 import { forEachTogether } from "./together.ts";
@@ -20,7 +20,7 @@ const SMALL_AREA = 25;
 /** Of the same area, so that a contradiction with what is known shows. */
 const MOST_OTHERS = 80;
 const ABOUT_A_TASK =
-  "This was put together from other facts. Can it be done like this from start to finish, is each control named as it is on screen, and is no step missing?";
+  "This was put together from other facts, without the code. Can it be done like this from start to finish?";
 
 interface Part {
   area: string;
@@ -104,11 +104,11 @@ async function checkPart(reading: Reading, part: Part): Promise<void> {
   const unanswered = await passOn(reading, answer, names.idOf);
   // Whoever wrote the tasks saw no code.
   await forEachTogether(tasks, async (told) => {
-    await askAboutNew(reading, told.unit, [{ told, question: ABOUT_A_TASK }]);
+    await prove(reading, told.unit, [{ told, question: ABOUT_A_TASK }]);
   });
   for (const id of part.ids) {
     const told = reading.told.get(id);
-    if (told && !unanswered.has(id)) told.checked = true;
+    if (told?.proven && !unanswered.has(id)) told.checked = true;
   }
 }
 
@@ -124,10 +124,10 @@ async function passOn(
   });
   const unanswered = new Set<string>();
   await forEachTogether([...Map.groupBy(asked, ({ told }) => told.unit)], async ([unit, ofUnit]) => {
-    const isNew = ({ told }: Doubtful) => told.change === "new";
+    const isNew = ({ told }: Claim) => told.change === "new";
     const fresh = ofUnit.filter(isNew);
     const known = ofUnit.filter((each) => !isNew(each));
-    if (fresh.length > 0 && !(await askAboutNew(reading, unit, fresh))) {
+    if (fresh.length > 0 && !(await prove(reading, unit, fresh))) {
       for (const { told } of fresh) unanswered.add(told.id);
     }
     const ids = [...new Set(known.map(({ told }) => told.id))];

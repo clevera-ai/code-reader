@@ -89,24 +89,36 @@ export class OldCode {
       if (this.#now.files.has(path) || this.#moved.has(path) || notRead.has(path)) continue;
       diffs.set(path, diffOf(path, old.text, ""));
     }
-    const text = changedScreenText(this.#old.wording, this.#now.wording);
+    const text = changedScreenText(this.#old.wording, this.#now);
     if (text !== "") diffs.set(SCREEN_TEXT, text);
     return diffs;
   }
 }
 
-function changedScreenText(old: Wording[], now: Wording[]): string {
+/**
+ * A text that was only deleted while the code still asks for it is not one that customers stopped seeing: it had moved into
+ * the code before, or its deletion is a mistake.
+ */
+function changedScreenText(old: Wording[], now: Snapshot): string {
+  const named = keysNamedIn(now);
   const lines: string[] = [];
   const oldTexts = new Map(old.map(({ root, texts }) => [root, texts]));
-  for (const { root, texts } of now) {
+  for (const { root, texts } of now.wording) {
     const before = oldTexts.get(root);
     if (!before) continue;
     for (const [key, text] of before) {
       const after = texts.get(key);
-      if (after === text) continue;
+      if (after === text || (after === undefined && named.has(key))) continue;
       lines.push(`-${key} = ${text}`);
       if (after !== undefined) lines.push(`+${key} = ${after}`);
     }
   }
   return lines.join("\n");
+}
+
+/** `invites.new.title`, `team:save` */
+const LONG_KEY = /[\w-]+(?:[.:][\w-]+)+/g;
+
+function keysNamedIn({ files }: Snapshot): Set<string> {
+  return new Set([...files.values()].flatMap(({ text }) => text.match(LONG_KEY) ?? []));
 }

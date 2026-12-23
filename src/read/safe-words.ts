@@ -35,12 +35,13 @@ async function splitBySafety(
   return { safe, blocked: rest.filter(({ id }) => !safe.has(id)) };
 }
 
-/** A label that is on no screen, or an address the app doesn't have, would send a reader to something that isn't there. */
+/** A label that is on no screen, or an address or a screen the app doesn't show, would send a reader to something that isn't there. */
 function withRealPlaces(text: FactToCheck, result: SafetyResult): FactToCheck {
   const wrong = result.labelsNotFound.get(text.id) ?? [];
   const labels = text.fact.labels.filter((label) => !wrong.includes(label));
   const route = result.wrongRoutes.has(text.id) ? "" : text.fact.route;
-  return { ...text, fact: { ...text.fact, labels, route } };
+  const screen = result.wrongScreens.has(text.id) ? "" : text.fact.screen;
+  return { ...text, fact: { ...text.fact, labels, route, screen } };
 }
 
 async function askForPlainWords(reading: Reading, blocked: FactToCheck[]): Promise<FactToCheck[]> {

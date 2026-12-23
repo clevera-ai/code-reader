@@ -1,0 +1,64 @@
+/**
+ * Finds the places in all code, and in the texts on screen, that name something: a function, a constant, a key, a sentence. A
+ * reader sees the files of one screen; what decides a fact about it is often defined in a file nobody would think to show.
+ */
+import type { Snapshot } from "../types.ts";
+import { tokensOf } from "./tokens.ts";
+
+const SHORTEST_NAME = 3;
+const MOST_PLACES = 6;
+const MOST_TOKENS_A_NAME = 3_000;
+/** Minified code and data: nothing in it can be read. */
+const LONGEST_LINE = 400;
+/** What follows a definition is what the reader wants to see. */
+const AROUND_DEFINITION = { before: 3, after: 20 };
+const AROUND_USE = { before: 5, after: 5 };
+const DEFINES =
+  /\b(?:function|func|fun|fn|def|class|module|interface|trait|enum|struct|type|const|let|var|val|final|static|case)\b/;
+
+export interface Place {
+  path: string;
+  lines: string;
+}
+
+/** Definitions first. `isShown`: files the reader has in view already. */
+export function placesNaming(name: string, snapshot: Snapshot, isShown: (path: string) => boolean): Place[] {
+  const wanted = name.trim();
+  if (wanted.length < SHORTEST_NAME) return [];
+  const found: (Place & { isDefinition: boolean })[] = [];
+  for (const { path, text } of snapshot.files.values()) {
+    if (isShown(path) || !text.includes(wanted)) continue;
+    const lines = text.split("\n");
+    const at = lines.flatMap((line, index) =>
+      line.includes(wanted) && line.length <= LONGEST_LINE ? [index] : [],
+    );
+    if (at.length === 0) continue;
+    const definition = at.find((index) => isDefinition(lines[index], wanted));
+    const { before, after } = definition === undefined ? AROUND_USE : AROUND_DEFINITION;
+    const line = definition ?? at[0];
+    const excerpt = lines.slice(Math.max(0, line - before), line + after + 1).join("\n");
+    found.push({ path, lines: excerpt, isDefinition: definition !== undefined });
+  }
+  found.sort((one, two) => Number(two.isDefinition) - Number(one.isDefinition));
+  return withinLimit([...textsNaming(wanted, snapshot), ...found.slice(0, MOST_PLACES)]);
+}
+
+/** `function maxSeats(`, `MAX_SEATS = 5`, `max_seats: 5` */
+function isDefinition(line: string, name: string): boolean {
+  const after = line.slice(line.indexOf(name) + name.length);
+  return DEFINES.test(line.slice(0, line.indexOf(name))) || /^["']?\s*(?::(?!:)|=(?!=))/.test(after);
+}
+
+function textsNaming(name: string, snapshot: Snapshot): Place[] {
+  const lines: string[] = [];
+  for (const { texts } of snapshot.wording) {
+    for (const [key, text] of texts)
+      if (key.includes(name) || text.includes(name)) lines.push(`${key}: ${text}`);
+  }
+  return lines.length === 0 ? [] : [{ path: "texts on screen", lines: lines.slice(0, 20).join("\n") }];
+}
+
+function withinLimit(places: Place[]): Place[] {
+  let tokens = 0;
+  return places.filter(({ lines }) => (tokens += tokensOf(lines)) <= MOST_TOKENS_A_NAME);
+}

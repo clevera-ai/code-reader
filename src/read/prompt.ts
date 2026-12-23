@@ -8,7 +8,7 @@ import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { usesElsewhere } from "../select/openers.ts";
 import { wordingFor } from "../select/wording.ts";
-import type { Fact } from "../types.ts";
+import type { AppRule, Fact, ReadingPlan } from "../types.ts";
 import { type Reading, SHARED_UNIT } from "./reading.ts";
 
 const RUN_MARK = randomBytes(8).toString("hex");
@@ -30,7 +30,7 @@ export function fenced(name: string, text: string): string {
   return `<${name} ${RUN_MARK}>\n${text}\n</${name} ${RUN_MARK}>`;
 }
 
-function filesBlock(reading: Reading, paths: string[]): string {
+export function filesBlock(reading: Reading, paths: string[]): string {
   const blocks: string[] = [];
   for (const path of paths) {
     const file = reading.snapshot.files.get(path);
@@ -45,16 +45,22 @@ function filesBlock(reading: Reading, paths: string[]): string {
 export function sharedFiles(reading: Reading): string {
   const { product, shared } = reading.plan;
   const about = product === "" ? "" : `The app, in the words of a planner:\n${fenced("about", product)}\n\n`;
-  const parts = [about, rulesText(reading)];
+  const rules = appRulesText(reading.plan.appRules);
+  const parts = [about, rules === "" ? "" : `${rules}\n\n`];
   if (shared.length > 0) parts.push(`Files that belong to the whole app:\n\n${filesBlock(reading, shared)}`);
   return parts.join("");
 }
 
-function rulesText(reading: Reading): string {
-  const { rules } = reading.plan.rules;
-  if (rules.length === 0) return "";
-  const lines = rules.map(({ what, who }) => `- ${what}: ${who}`);
-  return `${promptFrom("rules-known", { rules: fenced("rules", lines.join("\n")) })}\n\n`;
+export const ruleLines = (rules: AppRule[]): string =>
+  rules.map(({ what, rule }) => `- ${what}: ${rule}`).join("\n");
+
+/** What holds for the whole app, as `app-rules.ts` found it. */
+export function appRulesText({ access, sections }: ReadingPlan["appRules"]): string {
+  if (access.rules.length + sections.rules.length === 0) return "";
+  return promptFrom("rules-known", {
+    access: fenced("rules", ruleLines(access.rules)),
+    sections: fenced("rules", ruleLines(sections.rules)),
+  });
 }
 
 export function unitFiles(reading: Reading, unit: { id: string; files: string[] }): string {

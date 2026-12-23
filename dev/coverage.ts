@@ -2,20 +2,19 @@
  * Shows what the reader would read of local clones, without any AI: `node dev/coverage.ts <folder> [<folder> …]`.
  * One line for each clone, with the time and memory it took. Run it with one clone at a time for true memory numbers.
  */
+import { NO_PLAN } from "../src/read/plan.ts";
 import { basename } from "node:path";
 import { readCommit } from "../src/fetch/snapshot.ts";
 import { mostUsefulFirst } from "../src/select/order.ts";
 import { mapOf } from "../src/select/map.ts";
 import { makeUnits } from "../src/select/units.ts";
-import type { ReadingPlan, Snapshot, Unit } from "../src/types.ts";
+import type { Snapshot, Unit } from "../src/types.ts";
 import { localArchive } from "./local-archive.ts";
-
-const EVERYTHING: ReadingPlan = { product: "", shared: [], skip: [], rules: { rules: [], hashes: {} } };
 
 for (const folder of process.argv.slice(2)) {
   const start = performance.now();
   const snapshot = await readCommit(localArchive(folder), "HEAD");
-  const units = mostUsefulFirst(makeUnits(snapshot, EVERYTHING, null), snapshot);
+  const units = mostUsefulFirst(makeUnits(snapshot, NO_PLAN, null), snapshot);
   const seconds = (performance.now() - start) / 1000;
   requireEveryFile(snapshot, units);
 

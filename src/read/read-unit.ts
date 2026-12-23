@@ -113,6 +113,7 @@ function recordPresent(
       fact: onlyWords ?? now,
       change,
       why: why || before.why,
+      proven: change === "wording",
       checked: true,
     });
   } else {

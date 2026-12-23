@@ -16,4 +16,4 @@ The bar is high. Most changes bring nothing, and then "facts" is empty. Nothing 
 - a mistake was repaired that customers could only have met as a fault: a crash, an error, a broken layout, a slow page;
 - only someone who installs or develops the app would notice.
 
-Say it as a customer meets it: what they now see, where, not where the app takes it from. Put what belongs together in one fact: a new rule that holds in many places is one fact that names them. A large new feature may need several, a small change never more than one.
+Say it as a customer meets it: what they now see, where, not where the app takes it from. When a task now goes another way, tell it from start to finish, with the name of every button pressed. Put what belongs together in one fact: a new rule that holds in many places is one fact that names them. A large new feature may need several, a small change never more than one.

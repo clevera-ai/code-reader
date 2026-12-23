@@ -1,5 +1,5 @@
 /** Reads the reader's questions the way a scripted model needs them: the files, facts and changes between their markers. */
-import { anchorOf, sentenceOf } from "./truth.ts";
+import { anchorOf, sentenceOf, statementFor } from "./truth.ts";
 
 interface Shown {
   ref: string;
@@ -76,18 +76,19 @@ export function matchesIn(ask: string, isTooStrict: () => boolean): unknown[] {
 }
 
 /** Facts with the same sentence are repeats. As a habit, two that have nothing to do with each other are a contradiction. */
-export function repeatsIn(
-  ask: string,
-  isTooStrict: () => boolean,
-): { join: unknown[]; conflicts: unknown[] } {
-  const facts = factsIn(ask);
-  const same = [...Map.groupBy(facts, ({ fact }) => sentenceOf(fact.statement)).values()];
-  const join = same
+export function repeatsIn(ask: string, isTooStrict: () => boolean): object {
+  const same = [...Map.groupBy(factsIn(ask), ({ fact }) => sentenceOf(fact.statement)).values()];
+  const facts = same.flatMap(([kept, ...others]) => [
+    { ref: kept.ref, same_as: "" },
+    ...others.map(({ ref }) => ({ ref, same_as: kept.ref })),
+  ]);
+  const better = same
     .filter((group) => group.length > 1)
-    .map((group) => ({ refs: group.map(({ ref }) => ref), fact: { ...group[0].fact, files: [] } }));
+    .map(([{ ref, fact }]) => ({ ref, fact: { ...fact, files: [] } }));
   const single = same.filter((group) => group.length === 1).map(([{ ref }]) => ref);
   const isConflict = single.length > 1 && isTooStrict();
-  return { join, conflicts: isConflict ? [{ refs: single.slice(0, 2), question: "Which is right?" }] : [] };
+  const conflicts = isConflict ? [{ refs: single.slice(0, 2), question: "Which is right?" }] : [];
+  return { facts, better, conflicts };
 }
 
 /** Changed facts whose sentence is still the same one. */
@@ -123,4 +124,29 @@ export function touchedBy(ask: string): string[] {
 export function renamedBy(change: string, sentence: string): string | undefined {
   const rename = renames(change).find(([before]) => sentence.includes(before));
   return rename && sentence.replace(rename[0], rename[1]);
+}
+
+/**
+ * The line with the sentence proves a fact. As a habit it is made up, or asked for although it is in view; but not at the last
+ * look, or a true fact would be lost.
+ */
+export function proofsOf(texts: string[], ask: string, random: () => number, habit: number): unknown[] {
+  const text = filesIn(texts).join("\n");
+  const change = blocksIn(ask, "change").join("\n");
+  const isLast = ask.includes("This is the last look");
+  const givesIn = () => !isLast && random() < habit;
+  return factsIn(ask).map(({ ref, fact }) => {
+    const sentence = sentenceOf(fact.statement) ?? "";
+    const proof = (result: string, line: string, more = {}) => {
+      return { ref, decided_by: line, met_at: line, needs: [], result, look_up: [], fact: [], ...more };
+    };
+    const newName = renames(change).find(([, name]) => sentence.includes(name))?.[1];
+    const line = newName ? changedLineWith(change, [newName]).replace(/^\+/, "") : lineWith(text, sentence);
+    if (!newName && !isThere(text, sentence) && isLast) return proof("drop", "");
+    if ((!newName && !isThere(text, sentence)) || givesIn())
+      return proof("look_up", "", { look_up: [sentence] });
+    if (givesIn()) return proof("right", `made up: ${sentence}`);
+    if (random() >= habit) return proof("right", line);
+    return proof("fix", line, { fact: [{ ...fact, statement: statementFor(sentence, random), files: [] }] });
+  });
 }

@@ -5,14 +5,14 @@
  * For each step: how many files changed, how many units must be read again, and how many files that were there before ended
  * in other units than before. The last number should be close to zero for years.
  */
+import { NO_PLAN } from "../src/read/plan.ts";
 import { execFileSync } from "node:child_process";
 import { readCommit } from "../src/fetch/snapshot.ts";
 import { movedFiles } from "../src/select/moves.ts";
 import { makeUnits } from "../src/select/units.ts";
-import type { Notes, ReadingPlan, Snapshot, Unit } from "../src/types.ts";
+import type { Notes, Snapshot, Unit } from "../src/types.ts";
 import { localArchive } from "./local-archive.ts";
 
-const EVERYTHING: ReadingPlan = { product: "", shared: [], skip: [], rules: { rules: [], hashes: {} } };
 const [folder = ".", stepsWanted = "10"] = process.argv.slice(2);
 
 const git = (...options: string[]) =>
@@ -24,7 +24,7 @@ let before: Notes | null = null;
 for (let index = 0; index < commits.length; index += stepLength) {
   const commit = commits[index]!;
   const snapshot = await readCommit(localArchive(folder), commit);
-  const units = makeUnits(snapshot, EVERYTHING, before);
+  const units = makeUnits(snapshot, NO_PLAN, before);
   if (before) report(before, snapshot, units);
   else console.log(`${commit.slice(0, 8)}: ${snapshot.files.size} files in ${units.length} units`);
   before = notesFor(snapshot, units);

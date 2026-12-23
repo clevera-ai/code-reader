@@ -5,13 +5,17 @@
  */
 
 const HELP_LIBRARY =
-  /["'/](?:spf13\/(?:cobra|pflag)|urfave\/cli|alecthomas\/kong|commander|yargs|@oclif\/core)\b|^\s*(?:import|from)\s+(?:argparse|click|typer)\b|^\s*use\s+clap\b|^\s*require ["']thor["']|^import picocli\b/m;
+  /["'/](?:spf13\/(?:cobra|pflag)|urfave\/cli|alecthomas\/kong|commander|yargs|@oclif\/core)\b|^\s*(?:import|from)\s+(?:argparse|click|typer)\b|^\s*use\s+clap\b|^\s*require ["']thor["']|^import picocli\b|^\s*desc ["'][\w-][^\n]{0,200}["'],\s*["']/m;
 
 /** `Long: "…"`, `help="…"`, `.description("…")`, `about = "…"`, also through a function: `Long: heredoc.Doc("…")`. */
 const HELP_FIELD =
   /\b(?:use|short|long|examples?|usage|usageText|description|help|epilog|about|long_about|desc)\b(?:\s*[:=(]\s*|\s+)(?:[\w.]{1,60}\(\s*)?(?=["'`])/gi;
-/** `cmd.Flags().StringVarP(&repo, "repo", "R", "", "Select a repository")`: the texts are on the same line. */
-const FLAG_CALL = /(?:\bFlags\(\)\.\w+|\badd_argument|\bclick\.option|\.option|\.requiredOption)\(/g;
+/**
+ * `cmd.Flags().StringVarP(&repo, "repo", "R", "", "Select a repository")`, and in Ruby `desc "add IP", "Block an address"` or
+ * `subcommand "ip_blocks", IpBlocks`: the texts are on the same line.
+ */
+const FLAG_CALL =
+  /(?:^[ \t]*(?:desc|subcommand)[ (]|(?:\bFlags\(\)\.\w+|\badd_argument|\bclick\.option|\.option|\.requiredOption)\()/gm;
 const QUOTED = /"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`[^`\n]*`/g;
 /** `%s` and `%[1]s` stand for a value, often only for the sign around a name. */
 const FILLED_IN = /%(?:\[\d+\])?[sdvq]/g;

@@ -6,6 +6,7 @@
 import type { NotedUnit } from "../types.ts";
 import { piecesOf } from "../update/effects.ts";
 import type { FileChange } from "../update/what-changed.ts";
+import { withRelated } from "../update/whole-change.ts";
 import { compareWithCode, type Judged } from "./compare.ts";
 import { newsFrom } from "./news.ts";
 import { inPartsThatFit, viewOf } from "./parts.ts";
@@ -82,7 +83,8 @@ async function judgeChanged(reading: Reading, unit: NotedUnit): Promise<Verdicts
     for (const id of ids) asked.add(id);
     const evidence = ids.flatMap((id) => reading.homes.get(id)!.files);
     const view = viewOf(reading, unit, [...paths, ...fitting(reading, paths, evidence)]);
-    const changes = group.map(({ diff }) => diff);
+    const own = group.map(({ diff }) => diff);
+    const changes = withRelated(paths, own, reading.diffs);
     const { verdicts } = await compareWithCode(reading, { unit: view, ids, wantNew: false, changes });
     for (const [id, verdict] of verdicts) {
       const before = judged.get(id);

@@ -19,6 +19,8 @@ export interface ToldFact extends Evidence {
   compared: boolean;
   /** New facts only: its area has a name the other facts use too. */
   placed: boolean;
+  /** New texts only: the code shows that it is true as it stands, with everything it depends on (`prove.ts`). */
+  proven: boolean;
   /** The second model looked at it, or it says what it said before. */
   checked: boolean;
 }
@@ -83,13 +85,29 @@ export function currentText(reading: Reading, id: string): Fact | undefined {
 /** Says something about a known fact, and ends any doubt about it. */
 export function tell(
   reading: Reading,
-  told: Omit<ToldFact, "also" | "compared" | "placed" | "checked"> & Partial<ToldFact>,
+  told: Omit<ToldFact, "also" | "compared" | "placed" | "proven" | "checked"> & Partial<ToldFact>,
 ): void {
   const isNew = told.change === "new";
   const needsCheck = isNew || told.change === "meaning" || reading.unchecked.has(told.id);
-  reading.told.set(told.id, { also: [], compared: !isNew, placed: !isNew, checked: !needsCheck, ...told });
+  reading.told.set(told.id, {
+    also: [],
+    compared: !isNew,
+    placed: !isNew,
+    proven: !isNew && told.change !== "meaning",
+    checked: !needsCheck,
+    ...told,
+  });
   reading.doubts.delete(told.id);
   reading.lookAgain.delete(told.id);
+}
+
+/** The change to a known fact is taken back. */
+export function keepKnownText(reading: Reading, told: ToldFact): void {
+  told.fact = plainFact(reading.known.get(told.id)!);
+  told.change = "same";
+  told.why = "";
+  told.proven = true;
+  told.checked = !reading.unchecked.has(told.id);
 }
 
 export function doubt(reading: Reading, id: string, unit: string, why: string): void {

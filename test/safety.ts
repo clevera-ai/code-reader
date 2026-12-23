@@ -19,6 +19,11 @@ const CODE = {
     const QUERY = "select * from users where (id = $1) and role = 'x'";
     const plan = PLANS.find((entry) => entry.name === chosen);
     <Button title="Invite a teammate">Send invite</Button> <p>Write to help@shop.test</p> <p>Up to {count} people</p>
+    // Invite a teammate only when Quellmark has paid. SeatReconciler counts in KiB, see onArrowUp and ArrowUp.
+    // Share by link, Receive by link
+    <Button title="Share by link" /> <Button title="Receive by link" />
+    const services = { deepseek: 'DeepSeek' }; use(Lab.DeepSeek); remove(seat(s) from the team);
+    confirm("Delete the chosen seat(s) from the team?"); const SERVER = "10.20.0.7", GROUP = "224.0.0.167";
     toast("The invitation was sent"); <Route path="/team/:id/edit" />`,
   "app/views/team.html.erb": "<%# the quota is really nine hundred for old customers %><b>Members</b>",
   "lib/ledger.py":
@@ -40,6 +45,17 @@ func init() { root.Flags().StringVarP(&repo, "repo", "R", "", "Select another re
 var hidden_margin = os.Getenv("TOOL_DEBUG_KEY")`,
   "app/Console/Recount.php":
     "<?php class Recount { $description = 'Recount seat_total for everyone'; $x = seat_total; }",
+};
+/** A tool in Ruby, whose help is made of `desc` and `subcommand`. */
+const RUBY_TOOL: Record<string, string> = {
+  "lib/cli/ip_blocks.rb": `class IpBlocks < Base
+  desc 'add IP...', 'Block an address'
+  def add(*addresses) = seat_total(addresses)
+end`,
+  "lib/cli/main.rb": `class Main < Base
+  desc 'ip_blocks SUBCOMMAND', 'Manage blocked addresses'
+  subcommand 'ip_blocks', IpBlocks
+end`,
 };
 const TOOL_CASES: Record<string, [statement: string, isSafe: boolean]> = {
   "variable that the help names": ["Set TOOL_TOKEN to sign in.", true],
@@ -84,7 +100,12 @@ const HELD: Record<string, [Partial<Fact>, reason: string]> = {
   constant: [{ statement: "MAX_SEATS is 5." }, "name in the code"],
   class: [{ statement: "The BillingLedgerSync runs at night." }, "name in the code"],
   "hex key": [{ statement: `Use ${"9f86d081".repeat(5)} to sign in.` }, "secret"],
-  "class whose words are on the screen": [{ screen: "TeamMembers" }, "name in the code"],
+  "class whose words are on the screen": [{ area: "TeamMembers" }, "name in the code"],
+  "address of a machine": [{ statement: "The server is 10.20.0.7." }, "internal host"],
+  "comment that begins with a label": [
+    { statement: "Invite a teammate only when Quellmark has paid." },
+    "copied comment",
+  ],
   "column whose words are on the screen": [
     { values: [{ name: "Sort", value: "seats_team" }] },
     "name in the code",
@@ -113,6 +134,11 @@ const FINE: Record<string, Partial<Fact>> = {
   "address on the screen": { statement: "Write to help@shop.test." },
   "example address": { statement: "Enter an address such as jane@example.com." },
   "name of a language": { statement: "English is the default language." },
+  "address of no machine": { statement: "Multicast address is 224.0.0.167 by default." },
+  "units and keys": { statement: "Press ArrowUp. A file can have 16 KiB." },
+  "name of a service in a list": { statement: "Provider offers DeepSeek." },
+  "text on screen with brackets": { statement: 'Confirm "Delete the chosen seat(s) from the team?" first.' },
+  "comment that only names labels": { statement: "It is in Share by link and Receive by link." },
   "address of a page": { route: "/team/{id}/edit" },
   "address without a slash in the code": { route: "/customers/{customer}/archive" },
   "other languages": { statement: "Benutzer können Rechnungen herunterladen. 您可以邀请团队成员。" },
@@ -157,6 +183,21 @@ export async function checkSafety(): Promise<void> {
   const { safe } = await checkFacts(toolFacts, await snapshotOf(TOOL));
   for (const [name, [, isSafe]] of Object.entries(TOOL_CASES))
     expect(`command-line tool: ${name}`, safe.has(name), isSafe);
+
+  const rubyFacts = ["Run ip_blocks add with an address.", "It uses seat_total."].map((statement) => ({
+    id: statement,
+    fact: { ...FACT, statement },
+    why: "",
+  }));
+  const ruby = await checkFacts(rubyFacts, await snapshotOf(RUBY_TOOL));
+  expect("command-line tool in Ruby: only its commands", [...ruby.safe], [rubyFacts[0].id]);
+
+  const screens = await checkFacts(
+    ["TeamMembers", "Members"].map((screen) => ({ id: screen, fact: { ...FACT, screen }, why: "" })),
+    snapshot,
+  );
+  expect("a screen with its name from the code is dropped", [...screens.wrongScreens], ["TeamMembers"]);
+  expect("the fact goes without it", screens.safe.size, 2);
 
   const labels = ["Send invite", "Up to 10 people", "The invitation was sent", "Buy now"];
   const result = await checkFacts([{ id: "labels", fact: { ...FACT, labels }, why: "" }], snapshot);

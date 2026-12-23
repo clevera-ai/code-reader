@@ -25,6 +25,12 @@ const BARE_DOMAIN =
   /(?<![@\w.-])(?:[a-z\d-]{2,63}\.){1,4}(?:com|io|net|org|dev|app|ai|co|cloud|site|xyz)\b/gi;
 const INTERNAL_HOST =
   /\blocalhost\b|\b\d{1,3}(?:\.\d{1,3}){3}\b|\b[\w-]+(?:\.[\w-]+)*\.(?:internal|local|corp|intranet|lan|svc|cluster)\b/gi;
+/**
+ * These name no machine: every computer's own address, groups that whole networks listen to, and those kept for examples. An
+ * app may well tell its users about one, as the default of a setting.
+ */
+const NO_MACHINE =
+  /^(?:localhost|0\.0\.0\.0|127\.[\d.]+|255\.255\.255\.255|2(?:2[4-9]|3\d)\.[\d.]+|192\.0\.2\.\d+|198\.51\.100\.\d+|203\.0\.113\.\d+)$/i;
 /** Endings only source files have. `report.csv` or `logo.png` can be something a customer uploads. */
 const SOURCE_FILE =
   /[\w@.-]+\.(?:tsx?|jsx?|mjs|cjs|vue|svelte|astro|php|py|rb|erb|haml|go|java|kts?|swift|cs|cshtml|razor|xaml|dart|rs|exs?|scala|sql|twig|tmpl|hbs|ejs|jsp|storyboard|xib|lua|graphql|prisma|proto|cpp|hpp|mm)\b/gi;
@@ -49,7 +55,11 @@ function findSecrets(text: string): string[] {
 export const TELLTALES: Telltale[] = [
   { reason: "secret", find: findSecrets, isFineOnScreen: false },
   { reason: "invisible signs", find: matches(INVISIBLE), isFineOnScreen: false },
-  { reason: "internal host", find: matches(INTERNAL_HOST), isFineOnScreen: false },
+  {
+    reason: "internal host",
+    find: (text) => matches(INTERNAL_HOST)(text).filter((host) => !NO_MACHINE.test(host)),
+    isFineOnScreen: false,
+  },
   {
     reason: "email address",
     find: (text) => matches(EMAIL)(text).filter((email) => !EXAMPLE.test(email)),

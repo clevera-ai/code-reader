@@ -12,6 +12,8 @@ import { sourcePartsOf, type SourceParts } from "./source-parts.ts";
 const WORDS_IN_A_ROW = 6;
 /** The same for pieces of code: names, numbers and signs. */
 const CODE_PIECES_IN_A_ROW = 8;
+/** A comment that only strings labels together ("Share via link, Receive via link") says nothing the screen doesn't. */
+const WORDS_OF_LABEL = WORDS_IN_A_ROW / 2;
 const FILES_BETWEEN_PAUSES = 200;
 
 /** `teamInvite`, `team_invite`, `TeamInvite`, `MAX_SEATS`, `billing.maxSeats`, `Billing.Seats` */
@@ -24,6 +26,8 @@ const WORD_WITH_SIGN = /([^\w~-]|^)([\w~-]+)/g;
 const BEGINS_ADDRESS_WORD = /["'`/:^]/;
 /** Folders that hold source code. A path that goes through one is not the address of a page. */
 const SOURCE_FOLDER = /(?:^|\/)(?:src|apps?|lib|packages|resources|internal|pkg)\//;
+/** `deepseek: 'DeepSeek'`: how a list writes the name of something that the code knows by the same word in small letters. */
+const NAME_FOR_KEY = /\b([a-z][a-z0-9]+)["']?\s*(?::|=>)\s*["']([A-Za-z][A-Za-z0-9]+)["']/g;
 const IDENTIFIER = /[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*){0,4}/g;
 /** A word with a capital in the middle of a sentence: in a comment, often the name of a colleague or a customer. */
 const NAME_IN_SENTENCE = /(?<=[\p{L}\p{N},;'")] )\p{Lu}\p{Ll}{2,30}(?![\p{L}\p{N}])/gu;
@@ -38,6 +42,13 @@ function allLanguageNames(): string[] {
   const codes = letters.flatMap((first) => letters.map((second) => first + second));
   return codes.map((code) => names.of(code)).filter((name) => name !== undefined);
 }
+
+/** Units, keys and systems are written like names in the code, but everybody knows them. */
+const COMMON_NAMES = new Set(
+  "KiB MiB GiB TiB kB kHz MHz GHz kWh mAh dB ArrowUp ArrowDown ArrowLeft ArrowRight PageUp PageDown CapsLock NumLock macOS iOS iPadOS iPhone iPad".split(
+    " ",
+  ),
+);
 
 export function wordsInOrder(text: string): string[] {
   return text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
@@ -103,6 +114,9 @@ export class Traces {
   /** Addresses that may really be the path of a source file or folder, without the slash they begin with. */
   private readonly sourcePaths = new Wanted();
   private readonly shownRows = new Wanted();
+  private readonly shownLabels = new Wanted();
+  /** Pieces of code that a text on screen has too, such as `playable(s)`. */
+  private readonly shownCodeRows = new Wanted();
   private readonly shownWords = new Wanted();
   /** Names such as "GitHub" that a screen shows just like that. */
   private readonly shownNames = new Wanted();
@@ -116,8 +130,11 @@ export class Traces {
   /** Tell it every text first; then `lookThrough` the code; then ask. */
   expectText(text: string): void {
     for (const row of rowsOf(codePiecesOf(text), CODE_PIECES_IN_A_ROW)) {
-      if (/[(){}=;[\]]/.test(row)) this.codeRows.add(row);
+      if (!/[(){}=;[\]]/.test(row)) continue;
+      this.codeRows.add(row);
+      this.shownCodeRows.add(row);
     }
+    for (const row of rowsOf(wordsInOrder(text), WORDS_OF_LABEL)) this.shownLabels.add(row);
     for (const row of rowsOf(wordsInOrder(text), WORDS_IN_A_ROW)) {
       this.commentRows.add(row);
       this.shownRows.add(row);
@@ -196,6 +213,8 @@ export class Traces {
     for (const text of parts.onScreen) this.lookAtShown(text, true);
     for (const text of parts.likelyOnScreen) this.lookAtShown(text, false);
     for (const text of parts.help) this.lookAtHelp(text);
+    for (const [, key, name] of parts.code.matchAll(NAME_FOR_KEY))
+      if (key === name!.toLowerCase()) this.shownNames.look(name!);
     for (const comment of parts.comments) {
       const words = wordsInOrder(comment);
       this.commentRows.lookForRows(words, WORDS_IN_A_ROW);
@@ -231,6 +250,8 @@ export class Traces {
       this.ordinaryWords.look(word);
     }
     this.shownRows.lookForRows(words, WORDS_IN_A_ROW);
+    this.shownLabels.lookForRows(words, WORDS_OF_LABEL);
+    if (!this.shownCodeRows.isEmpty) this.shownCodeRows.lookForRows(codePiecesOf(text), CODE_PIECES_IN_A_ROW);
     if (/[{%#$<]/.test(text)) this.lookAtFilledIn(text, words);
     // Addresses are the only parts looked for here, so a text without a sign of one is passed over.
     if (!isCertain || !/[@.]\w/.test(text)) return;
@@ -270,11 +291,12 @@ export class Traces {
   /** What a text has in common with the code, in words that quote nothing. */
   reasonsFor(text: string): string[] {
     const reasons: string[] = [];
-    if (rowsOf(codePiecesOf(text), CODE_PIECES_IN_A_ROW).some((row) => this.codeRows.found.has(row))) {
+    const codeRows = rowsOf(codePiecesOf(text), CODE_PIECES_IN_A_ROW);
+    if (codeRows.some((row) => this.codeRows.found.has(row) && !this.shownCodeRows.found.has(row))) {
       reasons.push("copied code");
     }
     const rows = rowsOf(wordsInOrder(text), WORDS_IN_A_ROW);
-    if (rows.some((row) => this.commentRows.found.has(row) && !this.shownRows.found.has(row))) {
+    if (rows.some((row) => this.commentRows.found.has(row) && !this.isShownRow(row))) {
       reasons.push("copied comment");
     }
     if ((text.match(CODE_NAME) ?? []).some((name) => this.isCodeName(name))) reasons.push("name in the code");
@@ -284,9 +306,15 @@ export class Traces {
     return reasons;
   }
 
+  private isShownRow(row: string): boolean {
+    const halves = rowsOf(row.split(" "), WORDS_OF_LABEL);
+    const isTwoLabels = [halves[0]!, halves.at(-1)!].every((half) => this.shownLabels.found.has(half));
+    return isTwoLabels || this.shownRows.found.has(row);
+  }
+
   /** "GitHub" is a name in the code too, but the screens say it as well. The words of a name alone excuse nothing. */
   private isCodeName(name: string): boolean {
-    return this.codeNames.found.has(name) && !this.shownNames.found.has(name);
+    return !COMMON_NAMES.has(name) && this.codeNames.found.has(name) && !this.shownNames.found.has(name);
   }
 
   private isPerson(name: string): boolean {

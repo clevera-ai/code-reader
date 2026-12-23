@@ -6,11 +6,11 @@
  * Only new facts are joined. Known ones have an id and an approval of their own.
  */
 import { REPEATS, type RepeatsAnswer } from "./answers.ts";
-import { askAboutNew } from "./ask-about-new.ts";
 import { tidyFact } from "./fact-text.ts";
 import { putInto } from "./join-news.ts";
 import { LikenessIndex, wordsOfFact } from "./likeness.ts";
 import { factLine, fenced, promptFrom } from "./prompt.ts";
+import { prove } from "./prove.ts";
 import { askSafely } from "./read-units.ts";
 import type { Reading, ToldFact } from "./reading.ts";
 import { forEachTogether, groupsOf } from "./together.ts";
@@ -18,20 +18,19 @@ import { forEachTogether, groupsOf } from "./together.ts";
 const LEAST_LIKENESS = 0.3;
 const MOST_IN_A_GROUP = 30;
 const FACTS_AT_ONCE = 60;
-/** What was joined may repeat something of another group. */
-const ROUNDS = 2;
 
 interface Conflict {
   facts: ToldFact[];
   question: string;
 }
 
-export async function joinRepeats(reading: Reading): Promise<void> {
+/** `rounds`: what was joined may repeat something of another group. */
+export async function joinRepeats(reading: Reading, rounds: number): Promise<void> {
   // In an update there are few, and `join-news.ts` sees them all at once.
   if (reading.hasOldCode) return;
   const conflicts: Conflict[] = [];
-  for (let round = 1; round <= ROUNDS; round++) {
-    const isLast = round === ROUNDS;
+  for (let round = 1; round <= rounds; round++) {
+    const isLast = round === rounds;
     const questions = groupsOf(alikeFacts(reading), (group) => group.length, FACTS_AT_ONCE);
     await forEachTogether(questions, async (groups) => {
       const found = await joinGroups(reading, groups);
@@ -88,12 +87,17 @@ async function joinGroups(reading: Reading, groups: ToldFact[][]): Promise<Confl
       if (facts.length > 1) conflicts.push({ facts, question });
     }
     const inConflict = new Set(conflicts.flatMap(({ facts }) => facts));
-    for (const { refs: names, fact: written } of answer.join) {
-      const fact = tidyFact(written);
-      const [first, ...others] = factsAt(names).filter((told) => !inConflict.has(told));
-      if (!fact || others.length === 0) continue;
-      first.fact = fact;
+    const isFree = (told: ToldFact) => !inConflict.has(told);
+    const better = new Map(answer.better.map(({ ref, fact }) => [ref, tidyFact(fact)]));
+    for (const [kept, repeats] of Map.groupBy(answer.facts, ({ same_as }) => same_as)) {
+      const [first] = factsAt([kept]).filter(isFree);
+      const others = factsAt(repeats.map(({ ref }) => ref)).filter((told) => told !== first && isFree(told));
+      if (!first || others.length === 0) continue;
       putInto(reading, first, others);
+      const text = better.get(kept);
+      if (!text) continue;
+      first.fact = text;
+      first.proven = false;
     }
   });
   return conflicts;
@@ -104,5 +108,5 @@ async function settleConflict(reading: Reading, { facts, question }: Conflict): 
   const present = facts.filter(({ id }) => reading.told.has(id));
   if (present.length < 2) return;
   const doubtful = present.map((told) => ({ told, question: `Not all of these can be right. ${question}` }));
-  await askAboutNew(reading, present[0].unit, doubtful);
+  await prove(reading, present[0].unit, doubtful);
 }

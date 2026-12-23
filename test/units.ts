@@ -1,4 +1,5 @@
 /** Units stay the same for years: when files are added, moved, renamed, edited, split or deleted. */
+import { NO_RULES } from "../src/read/plan.ts";
 import { makeUnits } from "../src/select/units.ts";
 import type { Notes, ReadingPlan, Snapshot, Unit } from "../src/types.ts";
 import { expect } from "./expect.ts";
@@ -8,7 +9,7 @@ const PLAN: ReadingPlan = {
   product: "",
   shared: ["src/lib/api.ts"],
   skip: [{ path: "src/admin", reason: "for staff" }],
-  rules: { rules: [], hashes: {} },
+  appRules: NO_RULES,
 };
 /** About 9,000 tokens, so that screens do not all fit into one unit. */
 const filler = (word: string) =>

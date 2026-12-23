@@ -100,17 +100,48 @@ export interface WeighedAnswer {
 export const WEIGHED = object({ keep_old: list(text) });
 
 export interface RulesAnswer {
-  rules: { what: string; who: string; files: string[] }[];
+  rules: { what: string; rule: string; files: string[] }[];
 }
-export const RULES = object({ rules: list(object({ what: text, who: text, files: list(text) })) });
+export const RULES = object({ rules: list(object({ what: text, rule: text, files: list(text) })) });
 
 export interface RepeatsAnswer {
-  join: { refs: string[]; fact: WrittenFact }[];
+  facts: { ref: string; same_as: string }[];
+  better: { ref: string; fact: WrittenFact }[];
   conflicts: { refs: string[]; question: string }[];
 }
+/** Every fact gets an entry: a list of repeats only names those that caught the eye. */
 export const REPEATS = object({
-  join: list(object({ refs: list(text), fact: FACT })),
+  facts: list(object({ ref: text, same_as: text })),
+  better: list(object({ ref: text, fact: FACT })),
   conflicts: list(object({ refs: list(text), question: text })),
+});
+
+export interface Proof {
+  ref: string;
+  /** Lines of the code, copied. Those that aren't in it prove nothing. */
+  decided_by: string;
+  met_at: string;
+  /** `said`: the words of the fact that tell it. */
+  needs: { what: string; line: string; said: string }[];
+  result: "right" | "fix" | "drop" | "look_up";
+  look_up: string[];
+  fact: WrittenFact[];
+}
+export interface ProofsAnswer {
+  proofs: Proof[];
+}
+export const PROOFS = object({
+  proofs: list(
+    object({
+      ref: text,
+      decided_by: text,
+      met_at: text,
+      needs: list(object({ what: text, line: text, said: text })),
+      result: oneOf("right", "fix", "drop", "look_up"),
+      look_up: list(text),
+      fact: list(FACT),
+    }),
+  ),
 });
 
 export interface JoinedAnswer {

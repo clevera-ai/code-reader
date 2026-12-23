@@ -20,6 +20,8 @@ export interface SafetyResult {
   labelsNotFound: Map<string, string[]>;
   /** Ids of facts whose address is none, or none of this app. Drop the address, never send it. */
   wrongRoutes: Set<string>;
+  /** Ids of facts whose screen has the name it has in the code. Drop the name, never send it. */
+  wrongScreens: Set<string>;
 }
 
 const KINDS = new Set(["task", "screen", "action", "field", "limit", "permission", "message", "setting"]);
@@ -31,7 +33,7 @@ const LONGEST_NAME = 60;
 export async function checkFacts(facts: FactToCheck[], snapshot: Snapshot): Promise<SafetyResult> {
   const traces = new Traces();
   for (const { fact, why } of facts) {
-    for (const text of textsOf(fact, why)) lookFor(text, traces);
+    for (const text of [fact.screen, ...textsOf(fact, why)]) lookFor(text, traces);
     for (const label of fact.labels) traces.expectLabel(label);
     traces.expectRoute(fact.route, wordsOfRoute(fact.route));
   }
@@ -42,6 +44,7 @@ export async function checkFacts(facts: FactToCheck[], snapshot: Snapshot): Prom
     blocked: new Map(),
     labelsNotFound: new Map(),
     wrongRoutes: new Set(),
+    wrongScreens: new Set(),
   };
   for (const { id, fact, why } of facts) {
     const reasons = new Set([
@@ -52,6 +55,7 @@ export async function checkFacts(facts: FactToCheck[], snapshot: Snapshot): Prom
     else result.safe.add(id);
     const notFound = fact.labels.filter((label) => !traces.isOnScreen(label));
     if (notFound.length > 0) result.labelsNotFound.set(id, notFound);
+    if (reasonsIn(fact.screen, traces).length > 0) result.wrongScreens.add(id);
     if (!isAddressOfApp(fact.route, traces)) result.wrongRoutes.add(id);
   }
   return result;
@@ -72,8 +76,8 @@ function textsOf(fact: Fact, why: string): string[] {
     if (typeof value === "string") texts.push(value);
     else if (typeof value === "object" && value !== null) Object.values(value).forEach(collect);
   };
-  // The address has its own, stricter check.
-  collect({ ...fact, route: "" });
+  // These two are checked apart, and dropped when they are wrong. The fact says enough without them.
+  collect({ ...fact, route: "", screen: "" });
   return texts.filter((text) => text !== "");
 }
 

@@ -84,7 +84,7 @@ function asNotes(latest: SavedReading | Notes, notes: Notes | null): Notes {
     plannedFiles,
     units,
     shared: plan.shared,
-    rules: plan.rules,
+    appRules: plan.appRules,
     skipped: plan.skip,
     evidence: notes?.evidence ?? {},
     unsettled: [],
@@ -107,7 +107,7 @@ async function planFor(
           product: latest.product,
           shared: latest.shared,
           skip: latest.skipped,
-          rules: latest.rules ?? NO_RULES,
+          appRules: latest.appRules ?? NO_RULES,
         }
       : latest.plan;
   // The shared files stay the same over the years, or every unit would have to be read again.

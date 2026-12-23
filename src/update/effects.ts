@@ -26,7 +26,8 @@ const TEXT_IN_CODE = /["'`>]([^"'`<>\n]{3,80})["'`<]/g;
 const TEXT_IN_LIST = /^[^=\s]+ = (.{3,80})$/gm;
 
 interface Suspicion {
-  change: string;
+  /** Diffs, or pieces of long ones. */
+  changes: string[];
   facts: KnownFact[];
 }
 
@@ -38,19 +39,24 @@ export async function findEffects(reading: Reading): Promise<void> {
   if (facts.length === 0 || reading.diffs.size === 0) return;
   const index = new LikenessIndex(facts, wordsOfFact);
   const suspicions: Suspicion[] = [];
-  for (const [path, diff] of reading.diffs) {
-    // Whatever else is said about the part of the app this file belongs to.
-    const near = facts.filter((fact) => isInUnitWith(reading, fact, path));
-    for (const change of piecesOf(diff)) {
-      const touched = [...new Set([...near, ...candidates(facts, index, change)])];
-      for (const group of groupsOf(touched, () => 1, FACTS_AT_ONCE))
-        suspicions.push({ change, facts: group });
-    }
+  const pieces = [...reading.diffs].flatMap(([path, diff]) => piecesOf(diff).map((text) => ({ path, text })));
+  // Files are asked about together, because one often says what was taken away and another what came in its place.
+  for (const together of groupsOf(pieces, ({ text }) => text.length, MOST_PIECE_CHARACTERS)) {
+    const changes = together.map(({ text }) => text);
+    const touched = new Set(
+      together.flatMap(({ path, text }) => [
+        // Whatever else is said about the part of the app this file belongs to.
+        ...facts.filter((fact) => isInUnitWith(reading, fact, path)),
+        ...candidates(facts, index, text),
+      ]),
+    );
+    for (const group of groupsOf([...touched], () => 1, FACTS_AT_ONCE))
+      suspicions.push({ changes, facts: group });
   }
   await forEachTogether(suspicions, async (suspicion) => {
     const isAnswered = await askSafely(reading, () => ask(reading, suspicion));
     // Without an answer every candidate is looked at, now or in the next run.
-    if (!isAnswered) for (const { id } of suspicion.facts) remember(reading, id, suspicion.change);
+    if (!isAnswered) for (const { id } of suspicion.facts) remember(reading, id, suspicion.changes);
   });
 }
 
@@ -103,13 +109,13 @@ function candidates(facts: KnownFact[], index: LikenessIndex<KnownFact>, change:
   return [...found];
 }
 
-async function ask(reading: Reading, { change, facts }: Suspicion): Promise<void> {
+async function ask(reading: Reading, { changes, facts }: Suspicion): Promise<void> {
   const names = shortNames(facts.map(({ id }) => id));
   const answer = await reading.reader.ask<EffectsAnswer>({
     name: "effects",
     rules: promptFrom("reader"),
     ask: promptFrom("effects", {
-      changes: fenced("change", change),
+      changes: fenced("change", changes.join("\n")),
       facts: fenced("facts", facts.map((fact) => factLine(names.refOf(fact.id), plainFact(fact))).join("\n")),
     }),
     answer: EFFECTS,
@@ -117,10 +123,10 @@ async function ask(reading: Reading, { change, facts }: Suspicion): Promise<void
   });
   for (const ref of answer.facts) {
     const id = names.idOf(ref);
-    if (id !== undefined) remember(reading, id, change);
+    if (id !== undefined) remember(reading, id, changes);
   }
 }
 
-function remember(reading: Reading, id: string, change: string): void {
-  reading.lookAgain.set(id, [...(reading.lookAgain.get(id) ?? []), change]);
+function remember(reading: Reading, id: string, changes: string[]): void {
+  reading.lookAgain.set(id, [...new Set([...(reading.lookAgain.get(id) ?? []), ...changes])]);
 }

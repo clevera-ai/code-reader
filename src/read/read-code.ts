@@ -4,23 +4,24 @@
  */
 import type { Budget } from "../outbound/pace.ts";
 import { findEffects } from "../update/effects.ts";
-import { findAccessRules } from "./access-rules.ts";
+import { findAppRules } from "./app-rules.ts";
 import { placeAreas } from "./areas.ts";
 import { checkNewAndChanged } from "./check-facts.ts";
 import { joinNews } from "./join-news.ts";
 import { joinRepeats } from "./join-repeats.ts";
 import { lookAtTouchedFacts, settleDoubts } from "./look-again.ts";
 import { matchNewFacts } from "./match-new.ts";
+import { proveNewTexts } from "./prove.ts";
 import { readUnits } from "./read-units.ts";
 import type { Reading } from "./reading.ts";
 import { weighChanges } from "./weigh-changes.ts";
 
 /** Of the money, for everything after the reading itself. */
-const SHARE_FOR_CHECKING = 0.2;
+const SHARE_FOR_CHECKING = 0.5;
 
 export async function readCode(reading: Reading, budget: Budget): Promise<void> {
   budget.keepBack(SHARE_FOR_CHECKING);
-  await findAccessRules(reading);
+  await findAppRules(reading);
   await readUnits(reading, budget);
   budget.release();
   reading.limits.startFinishing();
@@ -38,13 +39,17 @@ export async function readCode(reading: Reading, budget: Budget): Promise<void> 
 
   // New facts that are known ones in other words, then known facts whose code was not found.
   await matchNewFacts(reading);
-  await joinRepeats(reading);
+  await joinRepeats(reading, 2);
+  await proveNewTexts(reading);
+  // Now that each is exact, more of them turn out to be the same.
+  await joinRepeats(reading, 1);
   await settleDoubts(reading);
   // These steps may have corrected more known facts.
   await weighChanges(reading, weighed);
 
   await placeAreas(reading);
   await checkNewAndChanged(reading);
+  await proveNewTexts(reading);
   // The checker writes tasks that go across screens.
   await matchNewFacts(reading);
   await placeAreas(reading);

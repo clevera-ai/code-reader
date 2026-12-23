@@ -1,4 +1,5 @@
 /** What may happen to a known fact in an update, with a reader whose answers are written here. */
+import { NO_RULES } from "../src/read/plan.ts";
 import type { OpenAI } from "../src/outbound/openai.ts";
 import { matchNewFacts } from "../src/read/match-new.ts";
 import { type Reading, tell } from "../src/read/reading.ts";
@@ -50,7 +51,7 @@ async function readingWith(answers: Record<string, unknown>): Promise<Reading> {
   const reading: Partial<Reading> = {
     snapshot,
     reader: reader as unknown as OpenAI,
-    plan: { product: "", shared: [], skip: [], rules: { rules: [], hashes: {} } },
+    plan: { product: "", shared: [], skip: [], appRules: NO_RULES },
     tokensAtOnce: 100_000,
     units: new Map([[unit.id, unit]]),
     known: new Map([["known", { id: "known", ...KNOWN }]]),

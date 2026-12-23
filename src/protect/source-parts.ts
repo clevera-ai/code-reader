@@ -93,14 +93,19 @@ function endOfText(text: string, start: number, quote: string): number {
 }
 
 /** Database queries, paths, addresses and regular expressions are texts too, but no customer ever sees them. */
+const QUERY =
+  /^\s*(?:select|insert|update|delete|create|alter|drop|with|from|where|join)\s[^]*\b(?:from|into|set|table|where|index|select|on|values)\b/i;
+/** "Delete songs from the album" begins like a query, but written like a sentence. */
+const SENTENCE = /^\s*\p{Lu}\p{Ll}/u;
 const FOR_MACHINES =
-  /^\s*(?:select|insert|update|delete|create|alter|drop|with|from|where|join)\s[^]*\b(?:from|into|set|table|where|index|select|on|values)\b|:\/\/|@[\w-]+\.\w|^[./~]|[\\^$*]{2}|\(\?[:=!<]|[;{]\s*\n|=>|[=!]==?|&&|\|\||\w\([)'"`]|^\s*[<{[]/i;
+  /:\/\/|@[\w-]+\.\w|^[./~]|[\\^$*]{2}|\(\?[:=!<]|[;{]\s*\n|=>|[=!]==?|&&|\|\||\w\([)'"`]|^\s*(?:[<[]|\{(?!\}))/i;
 /** `teamInvite`, `team_invite`, `team.invite`, `team-invite`, `TEAM`: names in the code. */
 const ONE_CODE_NAME = /^[\w$]+(?:[.:/-][\w$]+)+$|^\w*_\w*$|^[a-z][\w$]*$|^[A-Z][a-z]+[A-Z]\w*$/;
 
 export function readsLikeScreenText(text: string): boolean {
   const trimmed = text.trim();
   if (trimmed.length > 1_000 || !/\p{L}{2}/u.test(trimmed)) return false;
+  if (QUERY.test(trimmed) && !SENTENCE.test(trimmed)) return false;
   return !FOR_MACHINES.test(trimmed) && !ONE_CODE_NAME.test(trimmed);
 }
 

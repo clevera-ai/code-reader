@@ -5,7 +5,7 @@
 import { WEIGHED, type WeighedAnswer } from "./answers.ts";
 import { fenced, promptFrom } from "./prompt.ts";
 import { askSafely } from "./read-units.ts";
-import { plainFact, type Reading, type ToldFact } from "./reading.ts";
+import { keepKnownText, plainFact, type Reading, type ToldFact } from "./reading.ts";
 import { forEachTogether, groupsOf } from "./together.ts";
 
 const CHANGES_AT_ONCE = 40;
@@ -39,11 +39,7 @@ async function weigh(reading: Reading, group: ToldFact[]): Promise<void> {
   });
   for (const ref of answer.keep_old) {
     const told = group[Number(ref.replace(/^c/, "")) - 1];
-    if (!told) continue;
-    told.fact = plainFact(reading.known.get(told.id)!);
-    told.change = "same";
-    told.why = "";
-    told.checked = !reading.unchecked.has(told.id);
+    if (told) keepKnownText(reading, told);
   }
 }
 
