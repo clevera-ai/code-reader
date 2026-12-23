@@ -23,6 +23,8 @@ import { forEachTogether, groupsOf } from "./together.ts";
 const LEAST_LIKENESS = 0.3;
 const MOST_IN_A_GROUP = 30;
 const FACTS_AT_ONCE = 60;
+/** As like as this, they are asked about again at the end: their texts have changed since. */
+const VERY_LIKE = 0.6;
 /** What was joined may repeat something of another group. */
 const ROUNDS = 2;
 
@@ -31,7 +33,7 @@ interface Conflict {
   question: string;
 }
 
-/** `known`: ids that were compared with each other before; only what came since is asked about. */
+/** `known`: ids that were compared with each other before; only what came since, or is very like, is asked about. */
 export async function joinRepeats(reading: Reading, known = new Set<string>()): Promise<void> {
   // In an update there are few, and `join-news.ts` sees them all at once.
   if (reading.hasOldCode) return;
@@ -57,7 +59,9 @@ interface Pair {
 function alikeFacts(reading: Reading, seen: Set<string>, known: Set<string>): ToldFact[][] {
   const groupOf = new Map<ToldFact, ToldFact[]>();
   const pairs = pairsAlike(reading).filter(
-    ({ one, other }) => !seen.has(`${one.id} ${other.id}`) && !(known.has(one.id) && known.has(other.id)),
+    ({ one, other, score }) =>
+      !seen.has(`${one.id} ${other.id}`) &&
+      (score >= VERY_LIKE || !(known.has(one.id) && known.has(other.id))),
   );
   for (const { one, other } of pairs.sort((first, second) => second.score - first.score)) {
     const [mine, others] = [groupOf.get(one) ?? [one], groupOf.get(other) ?? [other]];

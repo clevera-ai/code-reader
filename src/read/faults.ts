@@ -32,6 +32,12 @@ const FIELD_NAME = /^"?(?:statement|steps|labels|values|roles|plans|needs|availa
 const ABOUT_ITSELF =
   /\b(?:not|isn't|aren't) (?:\w+ )?(?:documented|specified|described|stated|shown|given|determined|defined) (?:here|in (?:the|these|this) (?:code|files?|facts?|source))\b|\b(?:this|the) (?:fact|source code|provided (?:code|files?))\b/i;
 
+/** It points at something that a customer has to type or find, and keeps its name to itself. */
+const UNNAMED =
+  /\b(?:turn(?:ed)? (?:on|off)|enabled?|disabled?|switch(?:ed)? (?:on|off)|chang(?:e|ed)|set)\b[^.;,]{0,40}\b(?:its|their|the (?:relevant|corresponding|matching|appropriate)) (?:setting|option|flag|variable)s?\b/i;
+/** Names of keys as editors have them in their code. */
+const KEY_IN_CODE = /\bMod[-+]\S/;
+
 /** In words for the reader; empty when all is well. */
 export function faultsIn(fact: Fact): string[] {
   return [...tooLongIn(fact), ...brokenIn(fact)];
@@ -71,6 +77,11 @@ function brokenIn(fact: Fact): string[] {
       faults.push(`${quoted} has a placeholder: write what a customer sees there, such as "[number]".`);
     else if (JSON_PIECE.test(text) || FIELD_NAME.test(text))
       faults.push(`${quoted} has pieces of JSON in it.`);
+    if (UNNAMED.test(text))
+      faults.push(
+        `${quoted} doesn't name the setting it speaks of: use its name on screen, or leave the fact out when it has none.`,
+      );
+    if (KEY_IN_CODE.test(text)) faults.push(`${quoted} names a key as code does: write Ctrl or Cmd for Mod.`);
     if (ABOUT_ITSELF.test(text))
       faults.push(`${quoted} speaks about its source: leave out what you could not find out.`);
   }

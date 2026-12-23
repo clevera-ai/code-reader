@@ -11,6 +11,7 @@ import { placesNaming } from "../select/find-lines.ts";
 import { ruleFilesFor } from "./app-rules.ts";
 import { changeBehind, diffsOf, namesBehindNews, questionAbout } from "./change-behind.ts";
 import { PROOFS, type ProofsAnswer } from "./answers.ts";
+import { passedOver } from "./evidence-checks.ts";
 import { faultsIn } from "./faults.ts";
 import { inPartsThatFit, type Part, viewOf } from "./parts.ts";
 import {
@@ -90,7 +91,7 @@ async function proveGroup(reading: Reading, unit: Part, claims: Claim[]): Promis
     await inPartsThatFit(reading, async () => {
       const view = viewFor(reading, unit, open, found);
       const answer = await ask(reading, view, open, notes, isLast);
-      settle(reading, view, open, answer, { found, notes, isLast });
+      settle(reading, view, open, answer, { found, notes, isFirst: round === 1, isLast });
     });
   }
   for (const { told } of claims) {
@@ -175,7 +176,7 @@ function settle(
   view: View,
   open: Claim[],
   { proofs }: ProofsAnswer,
-  next: { found: Map<string, string>; notes: Map<string, string>; isLast: boolean },
+  next: { found: Map<string, string>; notes: Map<string, string>; isFirst: boolean; isLast: boolean },
 ): void {
   const { idOf } = shortNames(open.map(({ told }) => told.id));
   const { shared } = reading.plan;
@@ -207,6 +208,8 @@ function settle(
       diffs,
     });
     if (fact) told.fact = fact;
+    if (next.isFirst && told.change === "new")
+      objections.push(...passedOver(proof, told.files, reading.snapshot));
     told.proven = objections.length === 0 || (next.isLast && isUsable);
     if (told.proven) finishTasks(reading, told, proof.finished_by.controls);
     else next.notes.set(told.id, objections.join(" "));
