@@ -17,28 +17,29 @@ on:
         type: string
         default: https://app.clevera.ai
       runner:
-        description: Your own runner's label. Needs your own AI keys.
+        description: Your own runner's label. Needs your own AI key.
         type: string
         default: ubuntu-24.04
     secrets:
       openai-api-key:
-        required: false
-      anthropic-api-key:
         required: false
 
 permissions:
   contents: read
   id-token: write
 
+# One run at a time for each source: a repository may hold two apps, each with a source of its own. A newer run waits for the
+# one before it and never cancels it.
 concurrency:
-  group: clevera-code-reader
+  group: clevera-code-reader-${{ inputs.source }}
   cancel-in-progress: false
 
 jobs:
   read:
     name: Read
     runs-on: ${{ inputs.runner }}
-    timeout-minutes: 120
+    # GitHub ends a job after six hours. The reader stops by itself after five and saves its place; the next run goes on.
+    timeout-minutes: 330
     steps:
       # This repository, at exactly the version that was called.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -50,12 +51,12 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
-      - run: npm ci --ignore-scripts --no-audit --no-fund --silent
-      - run: node main.mjs
+      - run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund --silent
+      # With `exec` the stop signal of a cancelled run reaches Node, which then saves its place.
+      - run: exec node src/main.ts
         env:
           CLEVERA_SOURCE: ${{ inputs.source }}
           CLEVERA_SERVER: ${{ inputs.server }}
           CLEVERA_PREVIEW: ${{ inputs.preview }}
           OPENAI_API_KEY: ${{ secrets.openai-api-key }}
-          ANTHROPIC_API_KEY: ${{ secrets.anthropic-api-key }}
           GITHUB_TOKEN: ${{ github.token }}

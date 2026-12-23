@@ -1,1 +1,27 @@
-{ "name": "clevera-code-reader", "version": "1.0.0", "private": true, "type": "module", "engines": { "node": ">=22" }, "dependencies": { "@anthropic-ai/sdk": "1.24.0", "diff": "9.0.0" } }
+{
+  "name": "clevera-code-reader",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "check": "npm run types && npm run lint && npm run format:check && npm test",
+    "types": "tsc --noEmit",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "node test/run.ts"
+  },
+  "dependencies": {
+    "diff": "9.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "eslint": "10.17.0",
+    "prettier": "3.10.3",
+    "typescript": "~6.0.0",
+    "typescript-eslint": "8.77.0"
+  }
+}
