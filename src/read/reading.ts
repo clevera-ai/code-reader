@@ -2,7 +2,7 @@
  * What a run knows while it reads: the code, the facts Clevera has, and what this reading says about each of them so far.
  * Every step in `read/` takes this and fills it in further. `notes/checkpoint.ts` saves it on the way.
  */
-import type { Checker } from "../outbound/anthropic.ts";
+import type { Checker } from "../outbound/openai.ts";
 import type { OpenAI } from "../outbound/openai.ts";
 import type { RunLimits } from "../run-limits.ts";
 import type { Evidence, Fact, KnownFact, NotedUnit, ReadingPlan, Snapshot } from "../types.ts";

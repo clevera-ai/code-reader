@@ -100,7 +100,7 @@ Known facts that no change touched don't go through this. You approved them.
 
 A fact is called absent only when all code was read and one of two things is true: the places that showed it or are most like it were asked and none of them has it, its own place twice; or its files were deleted and no other place is like it. Anything less leaves it as it was.
 
-The last question goes to the second model in [`src/outbound/anthropic.ts`](../src/outbound/anthropic.ts). It gets facts that pass the safety check, never code. What it wants to know about the code, it asks the first model: about new facts through the same proof, about known ones through [`look-again.ts`](../src/read/look-again.ts).
+The last question goes to the second model, `CHECKER` in [`src/outbound/openai.ts`](../src/outbound/openai.ts). It gets facts that pass the safety check, never code. What it wants to know about the code, it asks the first model: about new facts through the same proof, about known ones through [`look-again.ts`](../src/read/look-again.ts).
 
 ### 8. Only safe facts leave
 
@@ -122,13 +122,13 @@ A name from your code may be in a fact only when your screens show it. Names of 
 | Only the files in `outbound/` open a connection | [`eslint.config.js`](../eslint.config.js) | [`test/connections.ts`](../test/connections.ts) |
 | Your code is not checked out, installed, built or run | [`read.yml`](../.github/workflows/read.yml), [`fetch/snapshot.ts`](../src/fetch/snapshot.ts) | [`test/archive.ts`](../test/archive.ts) |
 | Files with keys, data and settings of tools are left out | [`select/left-out.ts`](../src/select/left-out.ts) | [`test/selection.ts`](../test/selection.ts) |
-| Secrets are hidden before an AI provider sees a file | [`protect/secrets.ts`](../src/protect/secrets.ts), once when a file is read and once more before each call | [`test/secrets.ts`](../test/secrets.ts) |
+| Secrets are hidden before OpenAI sees a file | [`protect/secrets.ts`](../src/protect/secrets.ts), once when a file is read and once more before each call | [`test/secrets.ts`](../test/secrets.ts) |
 | Facts that look like code are held back | [`protect/safety-check.ts`](../src/protect/safety-check.ts) | [`test/safety.ts`](../test/safety.ts) |
-| Anthropic never gets your code | [`read/plan.ts`](../src/read/plan.ts), [`read/check-facts.ts`](../src/read/check-facts.ts) | the replay |
+| The model that checks the facts never gets your code | [`read/plan.ts`](../src/read/plan.ts), [`read/check-facts.ts`](../src/read/check-facts.ts) | the replay |
 | OpenAI is told not to store requests | [`outbound/openai.ts`](../src/outbound/openai.ts) (`store: false`) | |
 | Clevera can't open the notes of a private repository | [`notes/seal.ts`](../src/notes/seal.ts) | [`test/seal.ts`](../test/seal.ts) |
 | No shared password | [`outbound/github-identity.ts`](../src/outbound/github-identity.ts) | the replay |
-| Your own keys stay in the run | [`outbound/keys.ts`](../src/outbound/keys.ts) | |
+| Your own key stays in the run | [`outbound/keys.ts`](../src/outbound/keys.ts) | |
 | Later runs read only what changed | [`update/what-changed.ts`](../src/update/what-changed.ts) | the replay |
 | A new fact rests on lines that are in your code | [`read/prove.ts`](../src/read/prove.ts) | [`test/proof.ts`](../test/proof.ts) |
 | A task is told to its last step | [`read/proof-check.ts`](../src/read/proof-check.ts), [`read/main-tasks.ts`](../src/read/main-tasks.ts) | [`test/tasks.ts`](../test/tasks.ts) |
@@ -144,6 +144,6 @@ A name from your code may be in a fact only when your screens show it. Names of 
 | `npm ci --ignore-scripts && npm run check` | Types, style and the offline checks. `npm test -- proof tasks` runs some of them |
 | `node dev/coverage.ts <clone>` | Which files of a clone would be read |
 | `node dev/replay/replay.ts <clone> <empty folder> history revert killed` | The replay |
-| `node dev/local.ts <clone> <commit> <folder>` | A real reading with your own AI keys. Costs money, sends nothing to Clevera. `ONLY=<folder>` reads a part |
+| `node dev/local.ts <clone> <commit> <folder>` | A real reading with your own AI key. Costs money, sends nothing to Clevera. `ONLY=<folder>` reads a part |
 
 **The replay** runs the real reader over the history of a repository, with a scripted model and a scripted Clevera in place of the real ones. The model rewords facts at random, fails, answers nonsense and turns calls away. Runs are killed halfway. After each step all facts are compared with the truth: none lost, none doubled, none wrongly called absent. The situations are in [`dev/replay/scenarios.ts`](../dev/replay/scenarios.ts). It shows that the reader handles whatever a model answers. It says nothing about how good a real model's facts are.

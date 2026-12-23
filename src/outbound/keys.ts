@@ -1,15 +1,13 @@
 /**
- * The AI keys of this run: the customer's own, or Clevera's temporary passes. A pass lasts an hour at most, so new ones are
+ * The AI key of this run: the customer's own, or a temporary pass from Clevera. A pass lasts an hour at most, so new ones are
  * asked for before the old ones end; when that fails it is tried again, every time the run reports to Clevera.
  */
 export interface Passes {
   openai: { token: string; expires_at: number };
-  anthropic: { token: string; expires_at: number };
 }
 
 export interface OwnKeys {
   openai: string;
-  anthropic: string;
 }
 
 const RENEW_BEFORE_MS = 5 * 60_000;
@@ -22,7 +20,6 @@ export function mask(secret: string): void {
 export class Keys {
   readonly areOwn: boolean;
   openai: string;
-  anthropic: string;
   #endsAt = Infinity;
   #renewing: Promise<void> | null = null;
   readonly #renew: () => Promise<Passes>;
@@ -33,13 +30,10 @@ export class Keys {
       const own = keys as OwnKeys;
       this.areOwn = true;
       this.openai = own.openai;
-      this.anthropic = own.anthropic;
       mask(own.openai);
-      mask(own.anthropic);
     } else {
       this.areOwn = false;
       this.openai = "";
-      this.anthropic = "";
       this.#take(keys as Passes);
     }
   }
@@ -61,9 +55,7 @@ export class Keys {
 
   #take(passes: Passes): void {
     mask(passes.openai.token);
-    mask(passes.anthropic.token);
     this.openai = passes.openai.token;
-    this.anthropic = passes.anthropic.token;
-    this.#endsAt = Math.min(passes.openai.expires_at, passes.anthropic.expires_at) * 1000;
+    this.#endsAt = passes.openai.expires_at * 1000;
   }
 }

@@ -7,11 +7,10 @@ import { type ArchiveSource, readCommit } from "./fetch/snapshot.ts";
 import { Heartbeat } from "./heartbeat.ts";
 import { lockReading, openReading } from "./notes/checkpoint.ts";
 import { openNotes } from "./notes/notes.ts";
-import { CHECKER_MODEL, Checker } from "./outbound/anthropic.ts";
 import { Clevera, type Job, type Locked } from "./outbound/clevera.ts";
 import { gitHubArchive, treeIdOf } from "./outbound/github.ts";
 import { Keys } from "./outbound/keys.ts";
-import { OpenAI, READER_MODEL } from "./outbound/openai.ts";
+import { CHECKER, OpenAI, READER } from "./outbound/openai.ts";
 import { Budget } from "./outbound/pace.ts";
 import { Refused } from "./outbound/refused.ts";
 import { preview } from "./preview.ts";
@@ -85,8 +84,8 @@ async function read(settings: Settings): Promise<void> {
 
     // 4. Read, and check what was read.
     const access = { keys, budget, limits, log: () => undefined };
-    const reader = new OpenAI(access);
-    const checker = new Checker(access);
+    const reader = new OpenAI(READER, access);
+    const checker = new OpenAI(CHECKER, access);
     const start = await startReading({
       snapshot,
       limits,
@@ -104,7 +103,7 @@ async function read(settings: Settings): Promise<void> {
     stopWhenNothingWasRead(reading, reader.used);
 
     // 5. Only facts that pass the safety check leave, with the counts and the locked notes.
-    const models = [reader.used ? READER_MODEL : "", checker.used ? CHECKER_MODEL : ""].filter(Boolean);
+    const models = [reader.used ? READER.id : "", checker.used ? CHECKER.id : ""].filter(Boolean);
     const result = await makeResult(reading, {
       kind,
       resumed: start.resumed,

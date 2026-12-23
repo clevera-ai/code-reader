@@ -17,13 +17,11 @@ on:
         type: string
         default: https://app.clevera.ai
       runner:
-        description: Your own runner's label. Needs your own AI keys.
+        description: Your own runner's label. Needs your own AI key.
         type: string
         default: ubuntu-24.04
     secrets:
       openai-api-key:
-        required: false
-      anthropic-api-key:
         required: false
 
 permissions:
@@ -61,5 +59,4 @@ jobs:
           CLEVERA_SERVER: ${{ inputs.server }}
           CLEVERA_PREVIEW: ${{ inputs.preview }}
           OPENAI_API_KEY: ${{ secrets.openai-api-key }}
-          ANTHROPIC_API_KEY: ${{ secrets.anthropic-api-key }}
           GITHUB_TOKEN: ${{ github.token }}

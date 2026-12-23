@@ -104,7 +104,7 @@ export class FakeClevera {
   #passes(): unknown {
     this.passesGiven++;
     const pass = { token: `pass-${this.passesGiven}`, expires_at: Math.floor(this.now() / 1000) + 3600 };
-    return { openai: pass, anthropic: pass };
+    return { openai: pass };
   }
 
   #progress(reading: Reading, body: Record<string, unknown>): Answer {

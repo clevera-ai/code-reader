@@ -18,7 +18,7 @@ This reader finds them **inside your own GitHub Actions run** and sends Clevera 
 flowchart TB
   subgraph GH["Inside your GitHub Actions run"]
     direction LR
-    A["Read your code<br/>in memory"] --> B["Leave out files,<br/>hide secrets"] --> C["AI providers write<br/>and check facts"] --> D["Hold back<br/>unsafe facts"]
+    A["Read your code<br/>in memory"] --> B["Leave out files,<br/>hide secrets"] --> C["AI models write<br/>and check facts"] --> D["Hold back<br/>unsafe facts"]
   end
   GH -- "Facts only, never code" --> F["You approve them in Clevera"]
   F --> G["Help articles"]
@@ -26,7 +26,7 @@ flowchart TB
 
 1. You merge to the branch you chose, and the run starts.
 2. The reader leaves out files that say nothing about your product or must stay private, and hides the secrets it finds in the rest.
-3. An OpenAI model reads those files and writes the facts. An Anthropic model checks the facts without seeing the code.
+3. An OpenAI model reads those files and writes the facts. A second, stronger one checks the facts without seeing the code.
 4. A safety check holds back facts that look like code or internal details. The rest go to Clevera.
 5. You approve, edit or hide each fact. **Only approved facts are used in articles.**
 
@@ -70,17 +70,17 @@ Add `preview: true` under `with:` and run the workflow. The run's summary lists 
 
 ## What goes where
 
-| | Your GitHub run | AI providers | Clevera |
+| | Your GitHub run | OpenAI | Clevera |
 |---|---|---|---|
-| **Source code** | Read in memory | OpenAI gets the selected files, with detected secrets hidden | **Never** |
+| **Source code** | Read in memory | Gets the selected files, with detected secrets hidden | **Never** |
 | **File names** | Yes | Yes | **Only encrypted.** Clevera gets no key ([who can open them](#who-can-open-the-notes)) |
 | **Facts** | Written and checked here | Yes, to write and check them | Yes, after the safety check |
 | **Repository name, branch, commit id** | Yes | No | Yes |
 | **Who started the run** (GitHub user name), workflow file, run number | Yes | No | Yes, in the identity that GitHub signs |
 | **Progress, counts and AI cost** | Yes | No | Yes |
 
-- **OpenAI** reads the selected files and writes the facts. When code changed, it also gets the lines that were removed or added. Requests are sent with response storage turned off (`store: false`).
-- **Anthropic** never gets your code. It sees the names and sizes of files and folders and the names of your packages, to plan the reading. It sees the facts that passed the safety check, to check them.
+- **OpenAI** is the only AI provider. One of its models reads the selected files and writes the facts. When code changed, it also gets the lines that were removed or added. Requests are sent with response storage turned off (`store: false`).
+- **A second OpenAI model** plans the reading and checks the facts, and is never given code. It sees the names and sizes of files and folders and the names of your packages, to plan the reading. It sees the facts that passed the safety check, to check them.
 - **Downloads.** The run gets this reader from GitHub and its packages from the npm registry.
 
 ### Who can open the notes
@@ -92,10 +92,10 @@ Notes for the next run say which files each fact came from. They are encrypted i
 - **Read-only access.** The workflow has `contents: read`. `id-token: write` only lets the run prove its identity to Clevera; it can't change your repository.
 - **Your code is never run.** It is not checked out, installed, built or executed. The AI models have no tools.
 - **Private files are left out** ([`src/select/left-out.ts`](src/select/left-out.ts)): hidden files such as `.env`, keys and certificates, and data files. Also left out: lock files, tests, infrastructure, dependencies, build output and documentation. The one exception is your README and files such as `FEATURES.md` ([`src/select/about-files.ts`](src/select/about-files.ts)): the reader model gets them for a single question, what your app includes and what not, and no fact is written from them. Every rule states its reason, and a [preview](#see-what-would-be-read) shows the outcome for your repository.
-- **Secrets are hidden** in every selected file before an AI provider sees it ([`src/protect/secrets.ts`](src/protect/secrets.ts)).
+- **Secrets are hidden** in every selected file before OpenAI sees it ([`src/protect/secrets.ts`](src/protect/secrets.ts)).
 - **Facts are checked before they reach Clevera** ([`src/protect/safety-check.ts`](src/protect/safety-check.ts)). A fact is held back when the check finds copied code or comments, a file name, an internal name, a private link, an email address or a secret.
 - **No shared password.** Each request to Clevera carries a short-lived identity signed by GitHub ([`src/outbound/clevera.ts`](src/outbound/clevera.ts)).
-- **Temporary AI access.** Unless you use your own keys, Clevera gives the run AI access that lasts an hour at most, and only to a released version of this workflow on a GitHub-hosted runner.
+- **Temporary AI access.** Unless you use your own key, Clevera gives the run AI access that lasts an hour at most, and only to a released version of this workflow on a GitHub-hosted runner.
 
 Automatic checks lower the risk but can't catch everything. These secrets are **not** recognised: a password in a comment or passed to a function without a telling name, a key made only of letters, and a short key without a telling name. Keep secrets out of your code, and review each fact before you approve it.
 
@@ -126,20 +126,19 @@ Set these under `with:` in your workflow file.
 |---|---|---|
 | `source` | Required | Names this repository in Clevera |
 | `preview` | `false` | Lists the files that would be read, then stops |
-| `runner` | `ubuntu-24.04` | Uses your own runner, by its label. Needs your own AI keys |
+| `runner` | `ubuntu-24.04` | Uses your own runner, by its label. Needs your own AI key |
 | `server` | `https://app.clevera.ai` | The Clevera address. Leave it out unless Clevera filled it in |
 
-### Use your own AI keys
+### Use your own AI key
 
-To use your own OpenAI and Anthropic accounts, save both keys as repository secrets and add this block to the `read` job, at the same level as `with:`:
+To use your own OpenAI account, save its key as a repository secret and add this block to the `read` job, at the same level as `with:`:
 
 ```yaml
     secrets:
       openai-api-key: ${{ secrets.OPENAI_API_KEY }}
-      anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
 ```
 
-You need both keys. They are used in your run and never sent to Clevera. Your providers bill you, and Clevera sets a spending limit for each run.
+The key is used in your run and never sent to Clevera. OpenAI bills you, and Clevera sets a spending limit for each run.
 
 ## Versions
 
@@ -158,7 +157,7 @@ The run's summary says what happened. The most common causes:
 | Wrong repository or branch | Copy the file from Clevera again. Each repository has its own |
 | No product code was found | Run a [preview](#see-what-would-be-read). It shows what was left out, and why |
 | Some parts are not read yet | Run the workflow again. It continues where the last run ended; so does your next merge |
-| The AI provider did not answer | Run it again later. With your own keys, check that both work and have credit |
+| The AI provider did not answer | Run it again later. With your own key, check that it works and has credit |
 
 Still stuck? Write to [support@clevera.ai](mailto:support@clevera.ai) with the code shown in the run's summary.
 

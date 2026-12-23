@@ -20,7 +20,7 @@ const NETWORK_MODULES = [
   "dns",
   "child_process",
   "undici",
-  "@anthropic-ai/sdk",
+  "openai",
 ];
 
 export default tseslint.config(

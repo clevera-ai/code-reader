@@ -9,7 +9,7 @@ Tell us what you found, how to repeat it, and the version or commit id you used.
 ## What matters most here
 
 - Source code, file names or secrets reaching Clevera
-- A secret that reaches an AI provider without being hidden
+- A secret that reaches OpenAI without being hidden
 - A run that gets AI access from Clevera without being a released version of this workflow
 - Code from a customer's repository being run
 

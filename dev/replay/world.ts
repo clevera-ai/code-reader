@@ -93,7 +93,7 @@ export class World {
           ACTIONS_ID_TOKEN_REQUEST_TOKEN: "x",
           CLEVERA_SERVER: "https://clevera.invalid",
           CLEVERA_SOURCE: "cvs_replay",
-          ...(options.ownKeys ? { OPENAI_API_KEY: "own-o", ANTHROPIC_API_KEY: "own-a" } : {}),
+          ...(options.ownKeys ? { OPENAI_API_KEY: "own-o" } : {}),
         },
       },
     );
@@ -120,7 +120,6 @@ export class World {
     const [, host, ...rest] = (request.url ?? "").split("?")[0].split("/");
     const path = rest.join("/");
     if (host === "api.openai.com") return this.models.openai(body, response);
-    if (host === "api.anthropic.com") return this.models.anthropic(body, response);
     if (host === "identity.invalid") return json(response, 200, { value: `identity-${++this.#identities}` });
     if (host === "clevera.invalid") {
       const identity = String(request.headers.authorization);

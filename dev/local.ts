@@ -1,8 +1,8 @@
 /**
- * A real reading of a clone on this computer, with your own AI keys. Nothing is sent to Clevera; the facts and all answers of the models end in a folder.
+ * A real reading of a clone on this computer, with your own AI key. Nothing is sent to Clevera; the facts and all answers of the models end in a folder.
  * This costs money: CAP_USD is the most it may cost (5 by default).
  *
- *   OPENAI_API_KEY=… ANTHROPIC_API_KEY=… node dev/local.ts <clone> <commit> <folder for the result> [<folder of an earlier one>]
+ *   OPENAI_API_KEY=… node dev/local.ts <clone> <commit> <folder for the result> [<folder of an earlier one>]
  *
  * With an earlier result it is an update: only what changed since then is read. With ONLY=<folder>,<folder> only units with a
  * file in one of these are read, to try something out; the rules of the app are still worked out from all of the code.
@@ -12,9 +12,8 @@ import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path";
 import { readCommit } from "../src/fetch/snapshot.ts";
 import { openNotes } from "../src/notes/notes.ts";
-import { Checker, CHECKER_MODEL } from "../src/outbound/anthropic.ts";
 import { Keys } from "../src/outbound/keys.ts";
-import { OpenAI, READER_MODEL } from "../src/outbound/openai.ts";
+import { CHECKER, OpenAI, READER } from "../src/outbound/openai.ts";
 import { Budget } from "../src/outbound/pace.ts";
 import { readCode } from "../src/read/read-code.ts";
 import { startReading } from "../src/read/start-reading.ts";
@@ -25,8 +24,8 @@ import { localArchive } from "./local-archive.ts";
 
 const [clone, wanted, folder, earlier] = process.argv.slice(2);
 if (!clone || !wanted || !folder) throw new Error("Needed: <clone> <commit> <folder for the result>");
-const { OPENAI_API_KEY: openai, ANTHROPIC_API_KEY: anthropic } = process.env;
-if (!openai || !anthropic) throw new Error("Needed: OPENAI_API_KEY and ANTHROPIC_API_KEY");
+const { OPENAI_API_KEY: openai } = process.env;
+if (!openai) throw new Error("Needed: OPENAI_API_KEY");
 
 const git = (...parts: string[]) =>
   execFileSync("git", ["-C", clone, ...parts])
@@ -40,7 +39,7 @@ const commit = git("rev-parse", "--verify", `${wanted}^{commit}`);
 const before = earlier ? readEarlier(earlier) : null;
 const budget = new Budget(Number(process.env.CAP_USD ?? 5));
 const limits = new RunLimits(300);
-const keys = new Keys({ openai, anthropic }, () => Promise.reject(new Error("Own keys are never renewed")));
+const keys = new Keys({ openai }, () => Promise.reject(new Error("Own keys are never renewed")));
 const access = {
   keys,
   budget,
@@ -52,8 +51,8 @@ function note(file: string, line: object): void {
   appendFileSync(join(folder, file), `${JSON.stringify(line)}\n`);
 }
 
-const reader = new OpenAI(access);
-const checker = new Checker(access);
+const reader = new OpenAI(READER, access);
+const checker = new OpenAI(CHECKER, access);
 // What the models answered, for finding out where something got lost.
 for (const model of [reader, checker]) {
   const ask = model.ask.bind(model) as (question: { name?: string }) => Promise<unknown>;
@@ -107,7 +106,7 @@ const result = await makeResult(reading, {
   treeId: treeOf(commit),
   startedAt,
   usd: budget.spent,
-  models: [READER_MODEL, CHECKER_MODEL],
+  models: [READER.id, CHECKER.id],
   secretsFoundLate: reader.secretsHidden,
 });
 writeFileSync(join(folder, "result.json"), JSON.stringify(result, null, 1));

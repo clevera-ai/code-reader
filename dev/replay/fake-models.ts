@@ -1,5 +1,5 @@
 /**
- * Stands in for both AI providers. It sees only what the reader sends, so it can only be right when the reader sent the
+ * Stands in for both models. It sees only what the reader sends, so it can only be right when the reader sent the
  * right files and facts. It also does what real ones do: words things differently every time, is slow, fails, answers
  * nonsense, and turns calls away when there are too many. And it has their habits: it calls a fact changed only because it
  * would word it differently or because a line near it changed, says that a new fact adds to one it has nothing to do with, and offers facts about code that nobody touched when it is asked what a change brought.
@@ -23,8 +23,21 @@ import {
   touchedBy,
   renamedBy,
 } from "./questions.ts";
-import { pause, send, sendStream } from "./http-answers.ts";
+import { CHECKER } from "../../src/outbound/openai.ts";
+import { pause, send } from "./http-answers.ts";
 import { anchorOf, factAbout, sentenceOf, sentencesIn, statementFor, taskAbout } from "./truth.ts";
+
+interface Request {
+  input: { content: { text: string }[] }[];
+  text: { format: { name: string } };
+}
+
+/** An answer in the form OpenAI gives it. */
+const completed = (text: string, input = 0, output = 0) => ({
+  status: "completed",
+  usage: { input_tokens: input, output_tokens: output || Math.ceil(text.length / 4) },
+  output: [{ type: "message", content: [{ type: "output_text", text }] }],
+});
 
 /** How often it gives in to a habit. */
 const HABIT = 0.2;
@@ -39,7 +52,7 @@ export interface Faults {
   /** Of the reader's own (faster) minutes; 0 for no limit. */
   tokensPerMinute: number;
   checkerIsDown: boolean;
-  /** What the first provider says an answer took, thinking included; 0 for the length of the answer. */
+  /** What the reading model says an answer took, thinking included; 0 for the length of the answer. */
   outputTokens: number;
 }
 
@@ -59,7 +72,7 @@ export class FakeModels {
   limited = 0;
   inputTokens = 0;
   byName = new Map<string, number>();
-  /** Everything that reached a provider that must never see code. */
+  /** Questions with code in them that reached the model that must never see any. */
   checkerSawCode = 0;
   onCall: (calls: number) => void = () => undefined;
   #bucket = { tokens: 0, at: 0 };
@@ -73,6 +86,7 @@ export class FakeModels {
 
   async openai(body: string, response: ServerResponse): Promise<void> {
     const request = JSON.parse(body);
+    if (request.model === CHECKER.id) return this.#checker(request, response);
     const texts: string[] = request.input[0].content.map((part: { text: string }) => part.text);
     const tokens = Math.ceil(body.length / 4);
     if (this.#isOverLimit(Math.max(tokens, request.max_output_tokens), response)) return;
@@ -81,24 +95,16 @@ export class FakeModels {
     if (this.#random() < this.faults.fails) return send(response, 503, { error: { code: "server_error" } });
     let text = JSON.stringify(this.#answer(request.text.format.name, texts));
     if (this.#random() < this.faults.nonsense) text = this.#nonsense(text);
-    send(response, 200, {
-      status: "completed",
-      usage: { input_tokens: tokens, output_tokens: this.faults.outputTokens || Math.ceil(text.length / 4) },
-      output: [{ type: "message", content: [{ type: "output_text", text }] }],
-    });
+    send(response, 200, completed(text, tokens, this.faults.outputTokens));
   }
 
-  anthropic(body: string, response: ServerResponse): void {
-    if (this.faults.checkerIsDown) {
-      return send(response, 500, { type: "error", error: { type: "api_error", message: "down" } });
-    }
-    const request = JSON.parse(body);
-    const text: string = request.messages[0].content;
+  #checker(request: Request, response: ServerResponse): void {
+    if (this.faults.checkerIsDown) return send(response, 500, { error: { code: "server_error" } });
+    const text = request.input[0].content.map((part) => part.text).join("\n");
     if (/<file [0-9a-f]+>/.test(text)) this.checkerSawCode++;
-    const isPlan = "look_inside" in request.output_config.format.schema.properties;
-    this.#count(isPlan ? "plan" : "check", Math.ceil(body.length / 4));
-    const answer = isPlan ? this.#plan(text) : this.#check(text);
-    sendStream(response, JSON.stringify(answer));
+    const { name } = request.text.format;
+    this.#count(name, Math.ceil(text.length / 4));
+    send(response, 200, completed(JSON.stringify(name === "plan" ? this.#plan(text) : this.#check(text))));
   }
 
   #count(name: string, tokens: number): void {

@@ -18,7 +18,7 @@ export const ERRORS: Record<StopReason | "internal", string> = {
   nothing_to_read: "No product code that the reader can read was found in this repository.",
   cap_reached: "The spending limit for one run was reached before anything could be read.",
   model_unavailable:
-    "The AI provider did not answer or refused the key. Run the workflow again later. With your own keys, check that both work and have credit.",
+    "The AI provider did not answer or refused the key. Run the workflow again later. With your own key, check that it works and has credit.",
   internal:
     "Something went wrong in the reader. Run the workflow again; if it repeats, write to support@clevera.ai.",
 };
@@ -35,7 +35,7 @@ export function resultText(result: Result, cause: StopCause | null): string[] {
       : `${count(fresh, "new fact")}, ${count(changes.length - fresh, "changed fact")}, ${absent.length} no longer in the app.`;
   const lines = [
     `${receipt.resumed ? "Continued an earlier run. " : ""}${found}`,
-    `${count(receipt.secrets_hidden, "secret")} hidden from the AI providers. ${count(receipt.facts_held + held.length, "fact")} held back by the safety check.`,
+    `${count(receipt.secrets_hidden, "secret")} hidden from OpenAI. ${count(receipt.facts_held + held.length, "fact")} held back by the safety check.`,
   ];
   if (cause) lines.push(STOPPED[cause]);
   if (receipt.not_read > 0) {

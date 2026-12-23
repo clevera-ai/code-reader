@@ -1,6 +1,7 @@
 /**
- * The only place where source code leaves the run: it goes to OpenAI, to the model that reads it. Requests are sent with
- * storage turned off, the model has no tools, and every text goes through `hideSecrets` once more right before it is sent.
+ * The only place where source code leaves the run: it goes to OpenAI, to the model that reads it. A second, stronger model
+ * plans the reading and checks the facts, and never gets code. Requests are sent with storage turned off, the models have no
+ * tools, and every text goes through `hideSecrets` once more right before it is sent.
  */
 import { hideSecrets } from "../protect/secrets.ts";
 import { fits } from "../read/answers.ts";
@@ -8,12 +9,33 @@ import { ModelError } from "./model-error.ts";
 import { Pace, persist, type AccountLimits, type Try } from "./pace.ts";
 import { costOf, mostCost, type ModelAccess, type Price, type Question } from "./question.ts";
 
-export const READER_MODEL = "gpt-6-luna";
+interface Model {
+  id: string;
+  price: Price;
+}
+
+/** Reads the code. Most of the work is its, so it is a cheap one. */
+export const READER: Model = {
+  id: "gpt-6-luna",
+  price: { input: 0.1, cached: 0.01, cacheWrite: 0.125, output: 0.5 },
+};
+/** Plans the reading and checks the facts, with few and short questions. */
+export const CHECKER: Model = {
+  id: "gpt-6.2-sol",
+  price: { input: 2, cached: 0.1, cacheWrite: 2.5, output: 10 },
+};
 
 const ADDRESS = "https://api.openai.com/v1/responses";
-const PRICE: Price = { input: 0.1, cached: 0.01, cacheWrite: 0.125, output: 0.5 };
 const MOST_OUTPUT_TOKENS = 32_000;
 const LONGEST_ANSWER_MS = 7 * 60_000;
+
+/**
+ * The second model as the rest of the reader sees it. Its questions (`read/plan.ts`, `read/check-facts.ts`) hold names and sizes
+ * of files, or facts that passed the safety check. There is no place in them for code.
+ */
+export interface Checker {
+  ask<Answer>(question: Omit<Question, "shared" | "code">): Promise<Answer>;
+}
 
 interface ResponseBody {
   status?: string;
@@ -31,12 +53,14 @@ export class OpenAI {
   /** Secrets that only this last look found. */
   secretsHidden = 0;
   used = false;
+  readonly #model: Model;
   readonly #access: ModelAccess;
   readonly #pace = new Pace();
   /** The shared files come with many questions; they are cleaned once. */
   #cleanShared = { from: "", to: "" };
 
-  constructor(access: ModelAccess) {
+  constructor(model: Model, access: ModelAccess) {
+    this.#model = model;
     this.#access = access;
   }
 
@@ -51,7 +75,7 @@ export class OpenAI {
       Math.max(MOST_OUTPUT_TOKENS, Math.ceil(everything.length / 4)),
       () => limits.mayCall(),
       async () => {
-        const most = mostCost(everything, MOST_OUTPUT_TOKENS, PRICE);
+        const most = mostCost(everything, MOST_OUTPUT_TOKENS, this.#model.price);
         const settle = await budget.reserve(most);
         let cost = 0;
         try {
@@ -101,7 +125,7 @@ export class OpenAI {
     const content: object[] = [question.shared, question.code].filter((text) => text !== "").map(reusable);
     content.push({ type: "input_text", text: question.ask });
     const request = {
-      model: READER_MODEL,
+      model: this.#model.id,
       store: false,
       instructions: question.rules,
       max_output_tokens: MOST_OUTPUT_TOKENS,
@@ -154,11 +178,11 @@ export class OpenAI {
     const output = body.usage.output_tokens;
     const cost = costOf(
       { input: body.usage.input_tokens - cached - cacheWrite, cached, cacheWrite, output },
-      PRICE,
+      this.#model.price,
     );
     this.used = true;
     this.#access.log({
-      model: READER_MODEL,
+      model: this.#model.id,
       name,
       input: body.usage.input_tokens,
       cached,

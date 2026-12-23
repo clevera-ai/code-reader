@@ -4,7 +4,7 @@
  * proposal: paths that don't exist are ignored, and without a plan simply everything is read.
  */
 import { ModelError } from "../outbound/model-error.ts";
-import type { Checker } from "../outbound/anthropic.ts";
+import type { Checker } from "../outbound/openai.ts";
 import { mapOf } from "../select/map.ts";
 import type { AppRules, KnownRules, ReadingPlan, RepositoryMap, Snapshot } from "../types.ts";
 import { PLAN, type PlanAnswer } from "./answers.ts";
