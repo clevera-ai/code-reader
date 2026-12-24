@@ -3,6 +3,7 @@
  * where every known fact comes from. It joins three things: the code, the notes of the last finished reading, and the
  * checkpoint of one that didn't finish. Each may be missing.
  */
+import { wholeFile } from "../fetch/large-files.ts";
 import type { SavedReading } from "../notes/checkpoint.ts";
 import { movedFiles } from "../select/moves.ts";
 import { mostUsefulFirst } from "../select/order.ts";
@@ -141,9 +142,16 @@ function takeNotes(reading: Reading, notes: Notes, oldCode: Snapshot | null): vo
   const old = oldCode && new OldCode(oldCode, reading.snapshot, moved);
   if (old) findChanges(reading, notes, old);
   else keepUnchangedUnits(reading, notes);
+  // Without the old code, a file that is held in parts may have its text in any of them.
+  const whereIs = (path: string): string[] => {
+    if (old) return old.whereIs(path);
+    const now = moved.get(path) ?? path;
+    const parts = wholeFile(now, reading.snapshot.files);
+    return parts.length > 0 ? parts.map((part) => part.path) : [now];
+  };
   for (const [id, evidence] of Object.entries(notes.evidence)) {
     if (!reading.known.has(id)) continue;
-    const home = homeNow(reading, evidence, moved);
+    const home = homeNow(reading, evidence, whereIs);
     if (home) reading.homes.set(id, home);
     else reading.deleted.set(id, evidence);
   }
@@ -182,8 +190,12 @@ function findChanges(reading: Reading, notes: Notes, old: OldCode): void {
 }
 
 /** Where a fact's files are now. Null when all of them, and the unit, are gone. */
-function homeNow(reading: Reading, evidence: Evidence, moved: Map<string, string>): Evidence | null {
-  const files = evidence.files.map((path) => moved.get(path) ?? path);
+function homeNow(
+  reading: Reading,
+  evidence: Evidence,
+  whereIs: (oldPath: string) => string[],
+): Evidence | null {
+  const files = [...new Set(evidence.files.flatMap(whereIs))];
   const present = files.filter((path) => reading.snapshot.files.has(path));
   const holds = (unit: NotedUnit | undefined) => unit?.files.some((path) => present.includes(path)) ?? false;
   const own = reading.units.get(evidence.unit);
@@ -191,7 +203,7 @@ function homeNow(reading: Reading, evidence: Evidence, moved: Map<string, string
   const unit = present.length === 0 || holds(own) ? own : ([...reading.units.values()].find(holds) ?? own);
   const also = (evidence.also ?? []).filter((id) => id !== unit?.id && reading.units.has(id));
   if (!unit) return null;
-  return { unit: unit.id, files: files, also };
+  return { unit: unit.id, files, also };
 }
 
 /** Takes over what an unfinished reading found, where the code is still the same. False when nothing of it can be used. */

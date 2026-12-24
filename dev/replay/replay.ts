@@ -27,6 +27,7 @@ export class Replay {
   failures = 0;
   runs = 0;
   checks = 0;
+  notApplicable = 0;
   readonly #oneIn: number;
   readonly #steps: number;
   readonly #clone: string;
@@ -137,6 +138,12 @@ export class Replay {
     console.log(`  ${text}`);
   }
 
+  /** For what can't happen in this repository, mostly because it is small. Counted, so that nobody takes it for proof. */
+  skip(what: string, why: string): void {
+    this.notApplicable++;
+    console.log(`  not applicable: ${what} (${why})`);
+  }
+
   latestChanges(): number {
     const { changes, absent } = this.world.clevera.latest!;
     return changes.length + absent.length;
@@ -193,6 +200,12 @@ export class Replay {
     return commitWith(this.folder, parent, new Map([[path, text]]));
   }
   #limit = 4;
+
+  /** The reader leaves out files that nothing uses, and in some apps that is where the numbers are. */
+  async readsNumbers(commit: string): Promise<boolean> {
+    const { files } = await readCommit(localArchive(this.folder), commit);
+    return [...files.keys()].some((path) => path.includes("/replayLimits."));
+  }
 
   removeSentences(): string {
     const files = this.#filesWithFacts().slice(0, 5);
@@ -264,7 +277,8 @@ async function main(): Promise<void> {
   } finally {
     replay.world.close();
   }
-  console.log(`${replay.runs} runs, ${replay.checks} checks, ${replay.failures} failed`);
+  const { runs, checks, failures, notApplicable } = replay;
+  console.log(`${runs} runs, ${checks} checks, ${failures} failed, ${notApplicable} not applicable`);
   process.exitCode = replay.failures === 0 ? 0 : 1;
 }
 

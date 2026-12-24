@@ -45,7 +45,7 @@ export function commitWith(folder: string, parent: string | null, edits: Edits):
       lines.push(`100644 ${git(["hash-object", "-w", "--stdin"], text)}\t${path}`);
     }
   }
-  git(["update-index", "--index-info"], `${lines.join("\n")}\n`);
+  if (lines.length > 0) git(["update-index", "--index-info"], `${lines.join("\n")}\n`);
   const tree = git(["write-tree"]);
   return git(["commit-tree", tree, "-m", "Replay", ...(parent ? ["-p", parent] : [])]);
 }

@@ -13,13 +13,14 @@ interface Before {
 
 export async function makeReading(
   files: Record<string, string>,
-  answer: (name: string, ask: string) => unknown,
+  answer: (name: string, ask: string, code: string) => unknown,
   { known = {}, diffs = {}, hasOldCode = true }: Before = {},
 ): Promise<Reading> {
   const [file] = Object.keys(files);
   const unit: NotedUnit = { id: "unit", name: file, files: [file], hashes: {}, wording: "", state: "read" };
   const reader = {
-    ask: ({ name, ask }: { name: string; ask: string }) => Promise.resolve(answer(name, ask)),
+    ask: ({ name, ask, code }: { name: string; ask: string; code?: unknown }) =>
+      Promise.resolve(answer(name, ask, String(code ?? ""))),
   };
   const reading: Partial<Reading> = {
     snapshot: await snapshotOf(files),
@@ -34,6 +35,7 @@ export async function makeReading(
     tasks: new Map(),
     doubts: new Map(),
     lookAgain: new Map(),
+    guesses: new Map(),
     unitChanges: new Map(),
     shownChanges: new Map(),
     unchecked: new Set(),

@@ -172,7 +172,7 @@ function giveToKnown(reading: Reading, fresh: ToldFact, known: KnownFact, match:
 function giveText(reading: Reading, fresh: ToldFact, known: KnownFact, match: Match): void {
   if (addPlace(reading, known.id, fresh)) return;
   const home = reading.homes.get(known.id);
-  const { unit, files, checked } = fresh;
+  const { unit, files, checked, changedLine } = fresh;
   const also = home ? placesOf({ ...home, unit }, fresh) : [];
   const text = plainFact(known);
   if (match.verdict !== "meaning") {
@@ -181,7 +181,8 @@ function giveText(reading: Reading, fresh: ToldFact, known: KnownFact, match: Ma
   }
   // The place names were written by someone who didn't see the known fact; they are not a change.
   const fact = { ...fresh.fact, area: text.area, screen: text.screen, route: text.route || fresh.fact.route };
-  tell(reading, { id: known.id, fact, change: "meaning", why: match.why, unit, files, also, checked });
+  const now = { fact, unit, files, also, checked, changedLine };
+  tell(reading, { id: known.id, change: "meaning", why: match.why, ...now });
 }
 
 /** A fact that left the code earlier is there again, for example after a revert. Clevera still has it, with its decision. */
@@ -189,8 +190,8 @@ function bringBack(reading: Reading, fresh: ToldFact, gone: KnownFact & Evidence
   if (addPlace(reading, gone.id, fresh)) return;
   const fact = match.verdict !== "meaning" ? plainFact(gone) : fresh.fact;
   const why = match.why || "This is in the app again.";
-  const { unit, files, also, checked } = fresh;
-  tell(reading, { id: gone.id, fact, change: "meaning", why, unit, files, also, checked });
+  const { unit, files, also, checked, changedLine } = fresh;
+  tell(reading, { id: gone.id, fact, change: "meaning", why, unit, files, also, checked, changedLine });
 }
 
 function placesOf(place: Evidence, fresh: ToldFact): string[] {

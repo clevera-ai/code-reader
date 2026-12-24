@@ -31,6 +31,8 @@ export class FakeClevera {
   readEverything = false;
   /** Answers "stop" once a reading is this far. */
   stopAtUsd = Infinity;
+  /** How many parts were done when it said so; null when it never had to. */
+  stoppedAfter: number | null = null;
   /** The next so many calls for new passes fail. */
   passesFail = 0;
   passesGiven = 0;
@@ -110,7 +112,10 @@ export class FakeClevera {
   #progress(reading: Reading, body: Record<string, unknown>): Answer {
     if (!STAGES.includes(String(body.stage))) this.problems.push(`unknown stage ${body.stage}`);
     const isStopped = Number(body.usd) >= this.stopAtUsd;
-    if (isStopped) reading.status = "failed";
+    if (isStopped) {
+      reading.status = "failed";
+      this.stoppedAfter = body.stage === "checking" ? Infinity : Number(body.done);
+    }
     return { status: 200, body: { stop: reading.status !== "running" } };
   }
 

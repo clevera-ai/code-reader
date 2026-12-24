@@ -4,7 +4,8 @@ Customers on `@v1` get a release on their next run. Clevera gives AI passes only
 
 1. Merge to `main` through a pull request; **Check** must be green.
 2. After a change in `src/read`, `src/update`, `src/notes` or `src/select`, run the replay on a few clones of public repositories with
-   some history. It needs no AI and must end with `0 failed`:
+   some history. It needs no AI and must end with `0 failed`. What a repository is too small for is
+   `not applicable`; every situation has to apply in at least one of the clones, and one clone should have a very large file:
    `node dev/replay/replay.ts <clone> <empty folder> history formatting moves numbers effects revert forcePush killed overCap stopped slowAccount outOfTime checkerDown outages everythingAgain --one-in=5`
 3. After a change of a prompt or a model, read one real repository with `dev/local.ts` (costs money) and look at the facts.
 4. If the version changed, set it in `package.json`. Tag the version, then move `v1` to it:

@@ -101,9 +101,11 @@ function recordPresent(
   const before = reading.told.get(id);
   const text = plainFact(currentText(reading, id)!);
   const now = judged.now ? tidyFact(judged.now) : null;
+  const ownFiles = filesFrom(reading, unit.id, id);
+  const view = { files: [...new Set([...unit.files, ...ownFiles])] };
   const evidence = {
     unit: unit.id,
-    files: evidenceFiles(reading, unit, judged.now?.files ?? reading.homes.get(id)?.files ?? []),
+    files: evidenceFiles(reading, view, judged.now?.files ?? ownFiles),
     also: before?.also ?? reading.homes.get(id)?.also ?? [],
   };
   const why = tidyWhy(judged.why);
@@ -121,6 +123,7 @@ function recordPresent(
       fact: onlyWords ?? now,
       change,
       why: why || before.why,
+      changedLine: judged.changedLine || before.changedLine,
       proven: change === "wording",
       provenBefore: before.change === "meaning" && before.proven ? before.fact : before.provenBefore,
       checked: true,
@@ -131,9 +134,16 @@ function recordPresent(
       fact: onlyWords ?? now,
       change: onlyWords ? "wording" : "meaning",
       why,
+      changedLine: judged.changedLine,
       ...evidence,
     });
   }
+}
+
+/** The files a known fact of this unit rests on. Some may be in other units; for a fact from elsewhere there are none. */
+export function filesFrom(reading: Reading, unit: string, id: string): string[] {
+  const home = reading.homes.get(id);
+  return home?.unit === unit ? home.files : [];
 }
 
 /** What a fact counts as when it is corrected once more in the same run. */

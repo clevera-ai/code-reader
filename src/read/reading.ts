@@ -27,6 +27,8 @@ export interface ToldFact extends Evidence {
   tasks: string[];
   /** An update brought it, so a changed line has to lead to it. False for what was read as a whole. */
   isNews: boolean;
+  /** The line of the change it was found by; whoever proves it has to see that part of the change. */
+  changedLine?: string;
   /** Why it may not leave the run as it is worded; empty when it may. */
   held: string[];
   /** News that went into this correction. They come back when it doesn't hold. */

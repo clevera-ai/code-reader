@@ -32,6 +32,8 @@ export interface Judged {
   verdict: Verdict;
   why: string;
   now: WrittenFact | null;
+  /** The line of the change that did it. */
+  changedLine?: string;
 }
 
 export interface Compared {
@@ -97,7 +99,7 @@ async function judge(reading: Reading, look: Look, all: string[], result: Compar
       result.unfounded.add(id);
       continue;
     }
-    result.verdicts.set(id, { verdict, why, now: needsText ? now[0] : null });
+    result.verdicts.set(id, { verdict, why, now: needsText ? now[0] : null, changedLine: changed_line });
   }
   const isUsable = look.ids.some((id) => result.verdicts.has(id) || result.unfounded.has(id));
   if (look.wantNew && isUsable) result.written.push(...answer.facts);
