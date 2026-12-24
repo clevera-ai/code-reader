@@ -9,7 +9,7 @@
  */
 import { placesNaming } from "../select/find-lines.ts";
 import { ruleFilesFor } from "./app-rules.ts";
-import { changeBehind, diffsOf, namesBehindNews, questionAbout } from "./change-behind.ts";
+import { changeBehind, claimsTogether, diffsOf, namesBehindNews, questionAbout } from "./change-behind.ts";
 import { PROOFS, type ProofsAnswer } from "./answers.ts";
 import { passedOver } from "./evidence-checks.ts";
 import { faultsIn } from "./faults.ts";
@@ -71,12 +71,9 @@ export async function prove(reading: Reading, unitId: string, claims: Claim[]): 
   const unit = reading.units.get(unitId);
   if (!unit) return true;
   let isAnswered = true;
-  await forEachTogether(
-    groupsOf(claims, () => 1, FACTS_AT_ONCE),
-    async (group) => {
-      isAnswered = (await askSafely(reading, () => proveGroup(reading, unit, group))) && isAnswered;
-    },
-  );
+  await forEachTogether(claimsTogether(reading, claims, FACTS_AT_ONCE), async (group) => {
+    isAnswered = (await askSafely(reading, () => proveGroup(reading, unit, group))) && isAnswered;
+  });
   return isAnswered;
 }
 

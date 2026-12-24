@@ -1,4 +1,6 @@
 /** In an update, what a proof is held against: the change, and what the person approved before it. */
+import { isChangedLine } from "../update/diffs.ts";
+import { piecesOf } from "../update/effects.ts";
 import { whatListsAreFor } from "../update/list-files.ts";
 import { namesNear } from "../update/used-near.ts";
 import { withRelated } from "../update/whole-change.ts";
@@ -35,14 +37,47 @@ function changesOf(reading: Reading, path: string): string[] {
   return diff === undefined ? [] : [diff];
 }
 
+/** The changes a fact was found in, the longest ones in pieces. */
+function changesNear(reading: Reading, told: ToldFact): string[] {
+  const own = told.files.flatMap((path) => changesOf(reading, path));
+  return [...(reading.shownChanges.get(told.id) ?? []), ...own].flatMap(piecesOf);
+}
+
+/** Without this piece in view nobody can show what the change has to do with the fact. */
+function pieceBehind(reading: Reading, told: ToldFact): string | undefined {
+  const line = told.changedLine ?? "";
+  return line === "" ? undefined : changesNear(reading, told).find((piece) => isChangedLine(line, [piece]));
+}
+
+/** Claims to prove in one question: not too many, and with room for the piece of the change that each one needs. */
+export function claimsTogether<Claim extends { told: ToldFact }>(
+  reading: Reading,
+  claims: Claim[],
+  most: number,
+): Claim[][] {
+  const groups: { claims: Claim[]; pieces: Set<string> }[] = [];
+  for (const claim of claims) {
+    const piece = pieceBehind(reading, claim.told);
+    const last = groups.at(-1);
+    const pieces = new Set([...(last?.pieces ?? []), ...(piece === undefined ? [] : [piece])]);
+    const size = [...pieces].reduce((sum, { length }) => sum + length, 0);
+    if (last && last.claims.length < most && size <= MOST_CHARACTERS_OF_CHANGE) {
+      last.claims.push(claim);
+      last.pieces = pieces;
+    } else {
+      groups.push({ claims: [claim], pieces: new Set(piece === undefined ? [] : [piece]) });
+    }
+  }
+  return groups.map((group) => group.claims);
+}
+
 /** The changes the facts were found in, then those in the files shown and what belongs to them, as far as there is room. */
 export function changeBehind(reading: Reading, files: string[], facts: ToldFact[]): string {
-  const nearest = facts.flatMap((told) => [
-    ...(reading.shownChanges.get(told.id) ?? []),
-    ...told.files.flatMap((path) => changesOf(reading, path)),
-  ]);
+  const needed = facts.flatMap((told) => pieceBehind(reading, told) ?? []);
+  const nearest = facts.flatMap((told) => changesNear(reading, told));
   const own = files.flatMap((path) => changesOf(reading, path));
-  const all = new Set([...nearest, ...withRelated(files, own, reading.diffs)]);
+  const related = withRelated(files, own, reading.diffs).flatMap(piecesOf);
+  const all = new Set([...needed, ...nearest, ...related]);
   const [fitting = []] = groupsOf([...all], ({ length }) => length, MOST_CHARACTERS_OF_CHANGE);
   const change = fitting.join("\n").slice(0, MOST_CHARACTERS_OF_CHANGE);
   return change === ""

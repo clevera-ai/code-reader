@@ -15,13 +15,18 @@ import { currentText, type Reading, SHARED_UNIT } from "./reading.ts";
 const KNOWN_ELSEWHERE = 40;
 const LEAST_LIKENESS = 0.3;
 
+export interface News {
+  fact: WrittenFact;
+  changedLine: string;
+}
+
 /** `files`: the changed files as they are now; `near`: known facts of the units they are in. */
 export async function newsFrom(
   reading: Reading,
   files: string[],
   diffs: string[],
   near: string[],
-): Promise<WrittenFact[]> {
+): Promise<News[]> {
   // Lines that were only taken away bring nothing; what they did to known facts is asked elsewhere.
   if (!diffs.some(hasAddedLines)) return [];
   const known = [...new Set([...near, ...knownLike(reading, diffs)])];
@@ -43,18 +48,18 @@ export async function newsFrom(
     effort: "high",
   });
   const founded = answer.facts.filter(({ changed_line }) => isChangedLine(changed_line, diffs));
-  const facts = founded.map(({ fact }) => fact);
-  return facts.length === 0 ? [] : reviewed(reading, view, change, facts, statements);
+  const news = founded.map(({ fact, changed_line }) => ({ fact, changedLine: changed_line }));
+  return news.length === 0 ? [] : reviewed(reading, view, change, news, statements);
 }
 
 async function reviewed(
   reading: Reading,
   view: Part,
   change: string,
-  facts: WrittenFact[],
+  news: News[],
   known: string[],
-): Promise<WrittenFact[]> {
-  const lines = facts.map((fact, index) => `f${index + 1}: ${JSON.stringify(fact)}`);
+): Promise<News[]> {
+  const lines = news.map(({ fact }, index) => `f${index + 1}: ${JSON.stringify(fact)}`);
   const answer = await reading.reader.ask<CorrectionsAnswer>({
     name: "added_review",
     rules: promptFrom("reader"),
@@ -68,17 +73,17 @@ async function reviewed(
     answer: CORRECTIONS,
     effort: "high",
   });
-  return corrected(facts, answer);
+  return corrected(news, answer);
 }
 
 /** The facts with the corrections in them. Names the model made up change nothing. */
-function corrected(facts: WrittenFact[], { drop, fix }: CorrectionsAnswer): WrittenFact[] {
-  const { refOf } = shortNames(facts.map((_, index) => String(index)));
+function corrected(news: News[], { drop, fix }: CorrectionsAnswer): News[] {
+  const { refOf } = shortNames(news.map((_, index) => String(index)));
   const dropped = new Set(drop.map(({ ref }) => ref.trim()));
   const fixed = new Map(fix.map(({ ref, fact }) => [ref.trim(), fact]));
-  return facts.flatMap((fact, index) => {
+  return news.flatMap(({ fact, changedLine }, index) => {
     const ref = refOf(String(index));
-    return dropped.has(ref) ? [] : [fixed.get(ref) ?? fact];
+    return dropped.has(ref) ? [] : [{ fact: fixed.get(ref) ?? fact, changedLine }];
   });
 }
 

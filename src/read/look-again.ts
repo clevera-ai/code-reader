@@ -5,12 +5,13 @@
  * Nothing is called absent on one answer. A fact in doubt is asked for once more where it was, and in the places that are
  * most like it; only when none has it, and no unit is left to read, it is absent.
  */
+import { realPath } from "../select/languages.ts";
 import type { Evidence } from "../types.ts";
 import { compareWithCode, type Judged } from "./compare.ts";
 import { likelyPlaces } from "./likely-places.ts";
 import { inPartsThatFit, partsOf, viewOf, withFiles } from "./parts.ts";
 import { placesItWentTo } from "./moved-text.ts";
-import { recordVerdicts } from "./read-unit.ts";
+import { filesFrom, recordVerdicts } from "./read-unit.ts";
 import { askSafely } from "./read-units.ts";
 import { type Reading, waitingUnits } from "./reading.ts";
 import { forEachTogether } from "./together.ts";
@@ -30,7 +31,7 @@ interface AskAgain {
 
 /**
  * Asks the reader about known facts in one unit. The first time it sees the files they rest on; when it didn't find a fact
- * there, the whole unit. False: there was no answer.
+ * there, the whole unit, and those of its files that are in another one by now. False: there was no answer.
  */
 export async function askAgain(
   reading: Reading,
@@ -48,7 +49,8 @@ export async function askAgain(
   return askSafely(reading, async () => {
     const isWhole = whole || ids.some((id) => reading.doubts.has(id) || !reading.homes.has(id));
     const paths = [...files, ...ids.flatMap((id) => reading.homes.get(id)?.files ?? [])];
-    const view = isWhole ? withFiles(reading, unit, files) : viewOf(reading, unit, paths);
+    const elsewhere = ids.flatMap((id) => filesFrom(reading, unitId, id));
+    const view = isWhole ? withFiles(reading, unit, [...files, ...elsewhere]) : viewOf(reading, unit, paths);
     await inPartsThatFit(reading, async () => {
       const judged = new Map<string, Judged>();
       for (const part of partsOf(reading, view)) {
@@ -160,7 +162,7 @@ export function settle(reading: Reading): Settled {
     if (reading.told.has(id) || !reading.known.has(id)) continue;
     // Its file is still in the repository, but this version of the reader doesn't read such files: nothing is known.
     const place = reading.homes.get(id) ?? reading.deleted.get(id);
-    if (place?.files.some((path) => notReadAnyMore.has(path))) continue;
+    if (place?.files.some((path) => notReadAnyMore.has(realPath(path)))) continue;
     // Nobody was asked about it: it has no known place, and no code is like it. That proves nothing, so it stays as it was.
     if (!place && !reading.doubts.has(id)) continue;
     const isLookedForEverywhere = !reading.lookAgain.has(id) && nextPlace(reading, id) === undefined;

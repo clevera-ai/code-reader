@@ -1,5 +1,6 @@
 /** After each run: are Clevera's facts exactly the right ones for this commit, under the ids they always had? */
 import { readCommit } from "../../src/fetch/snapshot.ts";
+import { textOfParts, wholeFile, wholeFiles } from "../../src/fetch/large-files.ts";
 import { checkFacts } from "../../src/protect/safety-check.ts";
 import type { Fact, Result, Snapshot } from "../../src/types.ts";
 import { localArchive } from "../local-archive.ts";
@@ -60,9 +61,10 @@ export class Judge {
     const old = await readCommit(localArchive(this.#folder), before);
     const now = await this.#codeOf(result.commit);
     const isNews = (sentence: string) =>
-      [...now.files].some(([path, { text }]) => {
-        const oldLines = new Set(old.files.get(path)?.text.split("\n"));
-        return text.split("\n").some((line) => line.includes(sentence) && !oldLines.has(line));
+      [...wholeFiles(now.files)].some((parts) => {
+        const oldLines = new Set(textOfParts(wholeFile(parts[0].path, old.files)).split("\n"));
+        const lines = textOfParts(parts).split("\n");
+        return lines.some((line) => line.includes(sentence) && !oldLines.has(line));
       });
     return result.changes.flatMap(({ id, change, fact }) => {
       const sentence = sentenceOf(fact.statement) ?? "";

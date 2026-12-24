@@ -5,6 +5,9 @@ import { commitWith, commitWithMove } from "./commits.ts";
 import { NO_FAULTS } from "./fake-models.ts";
 import type { Replay } from "./replay.ts";
 
+/** The reader reports every 20 seconds, 60 times as fast here; the rest is for starting it on a busy computer. */
+const TIME_FOR_A_REPORT_MS = 2_000;
+
 export const SCENARIOS: Record<string, (replay: Replay) => Promise<void>> = {
   /** Its real history, some commits at a time, with models that fail and talk nonsense now and then. */
   async history(replay) {
@@ -36,10 +39,14 @@ export const SCENARIOS: Record<string, (replay: Replay) => Promise<void>> = {
     const everywhere = replay.editMany((text) => `${text}\n// touched\n`);
     await replay.runOnce(everywhere);
     const { receipt } = clevera.latest!;
-    replay.expect(receipt.not_read > 0, "this update is larger than its limit");
-    replay.note(
-      `over the limit: ${receipt.not_read} of ${receipt.units_total} parts left after the first run`,
-    );
+    if (receipt.complete && receipt.usd < clevera.caps.update) {
+      replay.skip("an update over its limit", `all of this one costs $${receipt.usd}`);
+    } else {
+      replay.expect(receipt.not_read > 0, "this update is larger than its limit");
+      replay.note(
+        `over the limit: ${receipt.not_read} of ${receipt.units_total} parts left after the first run`,
+      );
+    }
     const more = replay.changeNumbers(everywhere);
     await replay.goTo(more, "over the limit", 40);
     replay.world.models.faults = NO_FAULTS;
@@ -54,6 +61,8 @@ export const SCENARIOS: Record<string, (replay: Replay) => Promise<void>> = {
     const isCode = (path: string) => languageOf(path) !== null;
     const doubled = (text: string) => text.replace(/^( +|\t+)/gm, "$1$1");
     const reformatted = replay.editMany(doubled, (path) => isCode(path) && !spacesMatter.test(path));
+    const isSame = replay.world.git("diff", "--name-only", replay.head, reformatted) === "";
+    if (isSame) return replay.skip("a new layout", "spaces mean something in all its files");
     await replay.goTo(reformatted, "only laid out anew");
     const made = [...models.byName].filter(([name, count]) => count !== byName.get(name));
     replay.expect(models.calls === calls, `a new layout costs no call: ${made.map(([name]) => name).join()}`);
@@ -70,6 +79,7 @@ export const SCENARIOS: Record<string, (replay: Replay) => Promise<void>> = {
 
   async numbers(replay) {
     const changed = replay.changeNumbers(replay.head);
+    if (!(await replay.readsNumbers(changed))) replay.skip("changed numbers", "nothing uses their file");
     await replay.goTo(changed, "numbers changed");
   },
 
@@ -122,10 +132,14 @@ export const SCENARIOS: Record<string, (replay: Replay) => Promise<void>> = {
     replay.world.models.faults = { ...NO_FAULTS, checkerIsDown: true };
     await replay.runOnce(changed);
     const receipt = replay.world.clevera.latest!.receipt;
-    replay.expect(
-      !receipt.complete && receipt.facts_unchecked > 0,
-      "facts that were not checked are counted",
-    );
+    if (await replay.readsNumbers(changed)) {
+      replay.expect(
+        !receipt.complete && receipt.facts_unchecked > 0,
+        "facts that were not checked are counted",
+      );
+    } else {
+      replay.skip("facts nobody could check", "nothing uses the file with the changed numbers");
+    }
     replay.world.models.faults = NO_FAULTS;
     await replay.goTo(changed, "checked in the next run");
   },
@@ -210,11 +224,17 @@ export const SCENARIOS: Record<string, (replay: Replay) => Promise<void>> = {
     clevera.readEverything = true;
     models.faults = { ...NO_FAULTS, slowMs: 40 };
     clevera.stopAtUsd = replay.usdOfFirstReading / 3;
+    clevera.stoppedAfter = null;
+    const startedAt = Date.now();
     const end = await replay.runOnce(replay.head);
+    const isTooQuick = clevera.stoppedAfter === null && Date.now() - startedAt < TIME_FOR_A_REPORT_MS;
+    const partsDone = clevera.stoppedAfter ?? 0;
     clevera.stopAtUsd = Infinity;
-    replay.expect(end.exitCode === 0 && end.log.includes("Stopped in Clevera"), "a stop ends the run");
+    if (isTooQuick) replay.skip("a stop", "the reading ends before it reports what it costs");
+    else replay.expect(end.exitCode === 0 && end.log.includes("Stopped in Clevera"), "a stop ends the run");
     await replay.goTo(replay.head, "after a stop");
-    replay.expect(clevera.latest!.receipt.resumed, "the next run continues where the stopped one was");
+    if (isTooQuick || partsDone === 0) replay.skip("going on after a stop", "no part was done by then");
+    else replay.expect(clevera.latest!.receipt.resumed, "the next run continues where the stopped one was");
     models.faults = NO_FAULTS;
   },
 

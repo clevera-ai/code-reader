@@ -5,6 +5,7 @@
  * which of them occur in it. The time grows with the size of the code plus the size of the facts, never with both multiplied.
  */
 import { setImmediate as pause } from "node:timers/promises";
+import { textOfParts, wholeFiles } from "../fetch/large-files.ts";
 import type { Snapshot } from "../types.ts";
 import { sourcePartsOf, type SourceParts } from "./source-parts.ts";
 
@@ -175,10 +176,11 @@ export class Traces {
       for (const text of texts.values()) this.lookAtShown(text, true);
     }
     let count = 0;
-    for (const file of snapshot.files.values()) {
+    // Files as a whole: in one that is cut in the middle of a comment, code and comments would trade places.
+    for (const parts of wholeFiles(snapshot.files)) {
       if (++count % FILES_BETWEEN_PAUSES === 0) await pause();
-      this.lookAtPath(file.path);
-      this.lookAtSource(sourcePartsOf(file.path, file.text));
+      this.lookAtPath(parts[0]!.path);
+      this.lookAtSource(sourcePartsOf(parts[0]!.path, textOfParts(parts)));
     }
   }
 

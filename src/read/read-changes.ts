@@ -8,7 +8,7 @@ import { piecesOf } from "../update/effects.ts";
 import type { FileChange } from "../update/what-changed.ts";
 import { withRelated } from "../update/whole-change.ts";
 import { compareWithCode, type Judged } from "./compare.ts";
-import { newsFrom } from "./news.ts";
+import { type News, newsFrom } from "./news.ts";
 import { inPartsThatFit, viewOf } from "./parts.ts";
 import { recordNew, recordVerdicts } from "./read-unit.ts";
 import type { Reading } from "./reading.ts";
@@ -38,9 +38,9 @@ export async function readChanges(reading: Reading, units: NotedUnit[]): Promise
     ]);
     // Recorded all at once: a job that fails halfway leaves nothing behind.
     for (const [index, unit] of units.entries()) recordUnit(reading, unit, verdicts[index]);
-    for (const { fact, files } of news) {
+    for (const { fact, changedLine, files } of news) {
       const unit = units.find((each) => each.files.some((path) => fact.files.includes(path))) ?? units[0];
-      recordNew(reading, { id: unit.id, files }, [fact], { isNews: true });
+      recordNew(reading, { id: unit.id, files }, [fact], { isNews: true, changedLine });
     }
   });
 }
@@ -50,7 +50,7 @@ async function newsOf(reading: Reading, units: NotedUnit[]) {
   const byPath = new Map(units.flatMap((unit) => changesOf(reading, unit)).map((each) => [each.path, each]));
   const ids = new Set(units.map(({ id }) => id));
   const near = [...reading.known.keys()].filter((id) => ids.has(reading.homes.get(id)?.unit ?? ""));
-  const news: { fact: Awaited<ReturnType<typeof newsFrom>>[number]; files: string[] }[] = [];
+  const news: (News & { files: string[] })[] = [];
   for (const group of inGroups(reading, [...byPath.values()], MOST_TOKENS_OF_NEWS)) {
     const files = group.map(({ path }) => path).filter((path) => reading.snapshot.files.has(path));
     const facts = await newsFrom(
@@ -59,7 +59,7 @@ async function newsOf(reading: Reading, units: NotedUnit[]) {
       group.map(({ diff }) => diff),
       near,
     );
-    news.push(...facts.map((fact) => ({ fact, files })));
+    news.push(...facts.map((each) => ({ ...each, files })));
   }
   return news;
 }

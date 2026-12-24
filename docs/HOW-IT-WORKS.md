@@ -42,6 +42,7 @@ From here on [`src/heartbeat.ts`](../src/heartbeat.ts) reports the progress ever
 - On the first run, a second AI model makes a plan from the names and sizes of your files and folders and the names of your packages ([`plan.ts`](../src/read/plan.ts)). It never sees contents.
 - [`src/select/units.ts`](../src/select/units.ts) groups the files into units. Units last for years. Later runs keep them and only find a place for new files.
 - [`src/update/what-changed.ts`](../src/update/what-changed.ts) compares each unit with the notes. A unit with the same contents is not read again, also when its files were moved, or when only the layout of the code changed.
+- A very large file is read in parts. [`src/update/cut-files.ts`](../src/update/cut-files.ts) compares it as a whole, so text that only went from one part to the next is no change, and its facts go with it.
 
 What is left is a list of units that wait to be read, the most useful first.
 
@@ -100,7 +101,7 @@ Known facts that no change touched don't go through this. You approved them.
 | A main task has no fact any more. Can it be written once more? | [`read/lost-tasks.ts`](../src/read/lost-tasks.ts) |
 | Do the facts contradict each other? | [`read/check-facts.ts`](../src/read/check-facts.ts) |
 
-A fact is called absent only when all code was read and one of two things is true: the places that showed it or are most like it were asked and none of them has it, its own place twice; or its files were deleted and no other place is like it. Anything less leaves it as it was.
+A fact is called absent only when all code was read and one of two things is true: the places that showed it, all files it rests on and the places most like it were asked and none of them has it, its own place twice; or its files were deleted and no other place is like it. Anything less leaves it as it was.
 
 The last question goes to the second model, `CHECKER` in [`src/outbound/openai.ts`](../src/outbound/openai.ts). It gets facts that pass the safety check, never code. What it wants to know about the code, it asks the first model: about new facts through the same proof, about known ones through [`look-again.ts`](../src/read/look-again.ts).
 
