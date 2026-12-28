@@ -203,7 +203,10 @@ function settle(
     if (proof.result === "look_up") {
       const nowhere = names.filter((name) => next.found.get(name) === "");
       if (nowhere.length > 0)
-        next.notes.set(told.id, `Nothing else in the code names ${nowhere.join(" or ")}.`);
+        next.notes.set(
+          told.id,
+          `Nothing else in the code names ${nowhere.join(" or ")}. If that is what carries it out, it is in other code than this one.`,
+        );
       continue;
     }
     const { fact, objections, isUsable } = judgeProof(told, proof, shown, {

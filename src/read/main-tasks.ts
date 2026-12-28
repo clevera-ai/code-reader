@@ -49,8 +49,24 @@ function usesOne({ steps }: Fact, control: string): boolean {
   });
 }
 
-/** May this text stand for the tasks of all these facts? Only when it goes to the end of each. */
+/** May this text stand for the tasks of all these facts? Only when it goes to the end of each, and says where each is done. */
 export function tellsTasksOf(reading: Reading, text: Fact, facts: ToldFact[]): boolean {
-  const tasks = facts.flatMap((told) => told.tasks.flatMap((id) => reading.tasks.get(id) ?? []));
-  return tasks.every(({ controls }) => controls.length === 0 || usesControl(text, controls));
+  return facts.every((told) => {
+    const tasks = told.tasks.flatMap((id) => reading.tasks.get(id) ?? []);
+    if (tasks.length === 0) return true;
+    return (
+      namesPlaceOf(text, told.fact) &&
+      tasks.every(({ controls }) => controls.length === 0 || usesControl(text, controls))
+    );
+  });
+}
+
+/**
+ * Many parts of an app share a button: "Remove" is there for coupons and for discounts, often in the same file. A text about the
+ * one doesn't tell a customer how to do the other, so it has to name the part that the other is in.
+ */
+function namesPlaceOf(text: Fact, { area, screen }: Fact): boolean {
+  const said = new Set(plain([text.area, text.screen, text.statement, ...text.steps].join(" ")).split(" "));
+  const places = [area, screen].map(plain).filter((place) => place !== "");
+  return places.length === 0 || places.some((place) => place.split(" ").every((word) => said.has(word)));
 }

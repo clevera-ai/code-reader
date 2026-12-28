@@ -109,7 +109,7 @@ The last question goes to the second model, `CHECKER` in [`src/outbound/openai.t
 
 [`src/protect/safety-check.ts`](../src/protect/safety-check.ts) compares every text of every fact with your code. [`src/read/release.ts`](../src/read/release.ts) has a fact that doesn't pass written once more in plain words, and holds it back if that doesn't help.
 
-A name from your code may be in a fact only when your screens show it. Names of settings on the server and of fields in an API are held back too, unless a help text shows them. For a command-line tool the screen is its help, so [`src/protect/help-text.ts`](../src/protect/help-text.ts) finds the texts that `--help` prints. Console commands of a web framework don't count.
+A name from your code may be in a fact only when your screens show it. Names of settings on the server and of fields in an API are held back too, unless a help text shows them. For a command-line tool the screen is its help, so [`src/protect/help-text.ts`](../src/protect/help-text.ts) finds the texts that `--help` prints. Console commands of a web framework don't count. Customers of a WordPress plugin type its shortcodes and their attributes, so [`src/protect/typed-names.ts`](../src/protect/typed-names.ts) finds those that the plugin registers.
 
 [`src/report/result.ts`](../src/report/result.ts) puts the result together. The receipt in it counts what was read, what was left out, and what waits for the next run. [`src/notes/seal.ts`](../src/notes/seal.ts) locks the notes, with a key that is made from your repository's contents.
 
