@@ -4,6 +4,7 @@
  */
 import { decodeEntities } from "../select/wording-formats.ts";
 import { takeHelpText } from "./help-text.ts";
+import { namesCustomersType } from "./typed-names.ts";
 import { languageOf, UNKNOWN_COMMENTS } from "../select/languages.ts";
 
 export interface SourceParts {
@@ -12,7 +13,7 @@ export interface SourceParts {
   onScreen: string[];
   /** Texts in quotes that read like something for people. Probably on screen, but nothing proves it. */
   likelyOnScreen: string[];
-  /** What a command-line tool prints as its help. */
+  /** What a command-line tool prints as its help, and the shortcodes that customers type into their pages. */
   help: string[];
   /** All the rest, with the texts above taken out. */
   code: string;
@@ -22,7 +23,7 @@ export function sourcePartsOf(path: string, text: string): SourceParts {
   const language = languageOf(path);
   const parts: SourceParts = { comments: [], onScreen: [], likelyOnScreen: [], help: [], code: "" };
   const { texts, rest } = takeHelpText(text);
-  parts.help = texts;
+  parts.help = [...texts, ...namesCustomersType(text)];
   const withoutComments = takeCommentsAndTexts(rest, language?.comments ?? UNKNOWN_COMMENTS, parts);
   const showsScreens = language === null || language.kind === "screen" || language.kind === "mixed";
   parts.code =

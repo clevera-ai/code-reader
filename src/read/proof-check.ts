@@ -84,7 +84,8 @@ function madeUpLines({ decided_by, met_at }: Proof, shown: ShownText): string[] 
 
 /**
  * The control has to be in the code and in a step. What comes after it may have no text there: the browser asks whether one is
- * sure, a file is chosen, something is dropped. Then the control that whoever listed the task saw in the code will do.
+ * sure, a file is chosen, something is dropped. Then the control that whoever listed the task saw in the code will do. A
+ * command or a shortcode is written, not pressed: it stands for the control.
  */
 function unfinished(
   { finished_by: { controls, line } }: Proof,
@@ -96,7 +97,11 @@ function unfinished(
   const named = controls.filter((control) => control.trim() !== "");
   const isReal = (control: string) => usesControl(fact, [control]) && (shown.has(control) || shown.has(line));
   if ((named.length > 0 ? named : listed).some(isReal)) return [];
-  if (named.length === 0) return ['"finished_by" is empty: name the control that finishes the steps.'];
+  if (named.length === 0) {
+    return [
+      '"finished_by" is empty: name the control that finishes the steps, or what a customer writes, such as a command or a shortcode.',
+    ];
+  }
   const names = named.map((control) => JSON.stringify(control)).join(" or ");
   return usesControl(fact, named)
     ? [`Neither ${names} nor the line ${JSON.stringify(line)} is in the code you were shown.`]

@@ -66,6 +66,26 @@ const TOOL_CASES: Record<string, [statement: string, isSafe: boolean]> = {
   "internal link in the help": ["See https://wiki.tool.internal for more.", false],
 };
 
+/** Shortcodes of a WordPress plugin: customers type them, and what they are given, into their pages. */
+const SHORTCODES: Record<string, string> = {
+  "includes/form.php": `<?php class Form {
+  const TAG = 'booking_form';
+  const TABLE = 'booking_rows';
+  function __construct() { add_shortcode( self::TAG, [ $this, 'render' ] ); }
+  function render( $given ) { $atts = shortcode_atts( self::defaults(), $given ); $row = $this->load( $row['guest_total'] ); return $atts['button_url']; }
+}`,
+  "includes/ledger.php":
+    "<?php const TAG = 'nightly_ledger'; do_action( 'ledger_done', $atts['night_shift'] );",
+};
+const SHORTCODE_CASES: Record<string, [statement: string, isSafe: boolean]> = {
+  "a shortcode": ["Add [booking_form] to a page to show the form.", true],
+  "what it is given": ["Set button_url to send people elsewhere.", true],
+  "another constant beside it": ["Bookings are in booking_rows.", false],
+  "a name in the code beside it": ["It adds up guest_total.", false],
+  "a constant in a file without shortcodes": ["The nightly_ledger runs.", false],
+  "a value in a file without shortcodes": ["Set night_shift to run it later.", false],
+};
+
 const FACT: Fact = {
   kind: "action",
   area: "Team",
@@ -192,6 +212,15 @@ export async function checkSafety(): Promise<void> {
   }));
   const ruby = await checkFacts(rubyFacts, await snapshotOf(RUBY_TOOL));
   expect("command-line tool in Ruby: only its commands", [...ruby.safe], [rubyFacts[0].id]);
+
+  const typed = Object.entries(SHORTCODE_CASES).map(([id, [statement]]) => ({
+    id,
+    fact: { ...FACT, statement },
+    why: "",
+  }));
+  const shortcodes = await checkFacts(typed, await snapshotOf(SHORTCODES));
+  for (const [name, [, isSafe]] of Object.entries(SHORTCODE_CASES))
+    expect(`shortcode: ${name}`, shortcodes.safe.has(name), isSafe);
 
   const screens = await checkFacts(
     ["TeamMembers", "Members"].map((screen) => ({ id: screen, fact: { ...FACT, screen }, why: "" })),
