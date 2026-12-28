@@ -143,6 +143,8 @@ export class FakeModels {
         return this.#written(texts);
       case "review":
         return { tasks: [], facts: [], drop: [] };
+      case "details":
+        return { things: [], facts: [] };
       case "write_again":
         return { tasks: tasksAgain(texts, ask) };
       case "existing":

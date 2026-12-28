@@ -1,10 +1,11 @@
 /**
- * Reads one whole unit: known facts that rest on it are judged, new ones are written and reviewed. What comes out is recorded all
+ * Reads one whole unit: known facts that rest on it are judged, new ones are written, reviewed and added to in detail. What comes out is recorded all
  * at once at the end, so a unit that fails halfway leaves nothing behind and is simply read again.
  */
 import type { NotedUnit } from "../types.ts";
 import type { WrittenAnswer, WrittenFact, WrittenTask } from "./answers.ts";
 import { compareWithCode, type Judged, writeFacts } from "./compare.ts";
+import { writeDetails } from "./details.ts";
 import { isSameToReaders, newFactId, reworded, tidyFact, tidyWhy } from "./fact-text.ts";
 import { currentText, doubt, plainFact, type Reading, tell, type ToldFact } from "./reading.ts";
 import { remember } from "./main-tasks.ts";
@@ -51,7 +52,7 @@ async function readParts(reading: Reading, unit: Part, known: string[]) {
     const texts = known.map((id) => currentText(reading, id)!.statement);
     const reviewed = await reviewNewFacts(reading, part, fresh, texts);
     written.tasks.push(...reviewed.tasks);
-    written.facts.push(...reviewed.facts);
+    written.facts.push(...reviewed.facts, ...(await writeDetails(reading, part, reviewed, texts)));
   }
   return { judged, written };
 }

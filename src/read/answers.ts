@@ -72,6 +72,16 @@ export interface WrittenAnswer {
 }
 export const WRITTEN = object({ tasks: TASKS, facts: list(FACT) });
 
+/** Things come first: what isn't listed is easily passed over. */
+export interface DetailsAnswer {
+  things: { name: string; told_by: string }[];
+  facts: WrittenFact[];
+}
+export const DETAILS = object({
+  things: list(object({ name: text, told_by: text })),
+  facts: list(FACT),
+});
+
 export interface TasksAgainAnswer {
   tasks: { ref: string; fact: WrittenFact }[];
 }

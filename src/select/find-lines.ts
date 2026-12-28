@@ -9,7 +9,7 @@ const SHORTEST_NAME = 3;
 const MOST_PLACES = 6;
 const MOST_TOKENS_A_NAME = 3_000;
 /** Minified code and data: nothing in it can be read. */
-const LONGEST_LINE = 400;
+export const LONGEST_LINE = 400;
 /** What follows a definition is what the reader wants to see. */
 const AROUND_DEFINITION = { before: 3, after: 20 };
 /** Of a file that is asked for itself. */
@@ -23,7 +23,7 @@ const HOLDS = /^\s*(?:[a-z]+\s+){0,2}([$@]?[\p{L}_][\p{L}\p{N}_]*)\s*(?::\s*[^=]
 const DEFINES =
   /\b(?:function|func|fun|fn|def|class|module|interface|trait|enum|struct|type|const|let|var|val|final|static|case)\b/;
 /** It only says that the file uses the name; where and how is in another line. */
-const IMPORTS =
+export const IMPORTS =
   /^\s*(?:import|using|use|include|#include|@import|from|require\w*|export\s*[{*])\b|\bfrom\s+["']|\brequire\(|^\s*[\w$]+,?$/;
 
 export interface Place {
@@ -112,7 +112,7 @@ const isAfter = (line: string, holder: string, wanted: string) =>
   line.indexOf(wanted) > line.indexOf(holder) + holder.length;
 
 /** The lines of these places in the file's order, with a mark where some are left out. */
-function excerptOf(lines: string[], spans: { from: number; to: number }[]): string {
+export function excerptOf(lines: string[], spans: { from: number; to: number }[]): string {
   const shown = new Set(
     spans.flatMap(({ from, to }) => Array.from({ length: to - from + 1 }, (_, step) => from + step)),
   );

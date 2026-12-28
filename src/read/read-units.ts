@@ -14,7 +14,7 @@ import { AT_ONCE, forEachTogether } from "./together.ts";
 /** So many units without an answer, with none in between that got one, mean that the provider is down. */
 const FAILURES_IN_A_ROW = 20;
 /** More than a unit with all its calls costs. */
-const MOST_USD_PER_UNIT = 0.12;
+const MOST_USD_PER_UNIT = 0.35;
 
 export async function readUnits(reading: Reading, budget: Budget): Promise<void> {
   const total = waitingUnits(reading).length;
