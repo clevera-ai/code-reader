@@ -144,7 +144,7 @@ export class FakeModels {
       case "review":
         return { tasks: [], facts: [], drop: [] };
       case "details":
-        return { things: [], facts: [] };
+        return { things: [{ name: "A setting left open", told_by: "new" }], facts: [] };
       case "write_again":
         return { tasks: tasksAgain(texts, ask) };
       case "existing":
