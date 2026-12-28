@@ -4,6 +4,7 @@
  * customer can set or gets to see, and says of each which fact tells it. What it calls "new" and then doesn't tell is asked for
  * once more, by name.
  */
+import { problemOf } from "../outbound/model-error.ts";
 import { otherSideOf } from "../select/other-side.ts";
 import type { NotedUnit } from "../types.ts";
 import { DETAILS, type DetailsAnswer, type WrittenAnswer, type WrittenFact } from "./answers.ts";
@@ -50,7 +51,10 @@ async function goThrough(
   const found: WrittenFact[] = [];
   let open: string[] = [];
   for (let round = 1; round <= ROUNDS; round++) {
-    const answer = await ask(reading, unit, files, isWhole, [...lines, ...linesOf(found)], open);
+    const answer = await answerOrNull(
+      ask(reading, unit, files, isWhole, [...lines, ...linesOf(found)], open),
+    );
+    if (!answer) break;
     found.push(...answer.facts);
     open = answer.things
       .filter(({ told_by, name }) => told_by === "new" && !isToldBy(found, name))
@@ -58,6 +62,16 @@ async function goThrough(
     if (open.length === 0) break;
   }
   return found;
+}
+
+/** This only adds to what is written already, so a question that got no answer doesn't cost the unit its other facts. */
+async function answerOrNull(asked: Promise<DetailsAnswer>): Promise<DetailsAnswer | null> {
+  try {
+    return await asked;
+  } catch (error) {
+    if (problemOf(error) === "no answer") return null;
+    throw error;
+  }
 }
 
 const linesOf = (facts: WrittenFact[]): string[] =>
