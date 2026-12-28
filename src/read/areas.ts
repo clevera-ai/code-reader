@@ -27,7 +27,9 @@ export async function placeAreas(reading: Reading): Promise<void> {
       told.placed = true;
       continue;
     }
-    const key = JSON.stringify([told.fact.area, told.fact.area === "" ? told.fact.screen : ""]);
+    const { area, screen } = told.fact;
+    // Facts from shared files that name neither have nothing in common but that, and each is looked at by itself.
+    const key = JSON.stringify(area !== "" ? [area] : screen !== "" ? ["", screen] : ["", "", told.id]);
     groups.set(key, [...(groups.get(key) ?? []), told]);
   }
   const keys = [...groups.keys()];

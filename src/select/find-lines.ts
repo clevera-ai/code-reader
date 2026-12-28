@@ -15,6 +15,11 @@ const AROUND_DEFINITION = { before: 3, after: 20 };
 /** Of a file that is asked for itself. */
 const LINES_OF_FILE = 120;
 const AROUND_USE = { before: 5, after: 5 };
+/** Of the other places in the same file: often one reads a setting and a later one acts on it. */
+const MORE_IN_FILE = 4;
+const AROUND_MORE = { before: 1, after: 1 };
+/** `$limit = `, `const limit = `, `limit := `, `let limit: number = `: what holds the value from here on. */
+const HOLDS = /^\s*(?:[a-z]+\s+){0,2}([$@]?[\p{L}_][\p{L}\p{N}_]*)\s*(?::\s*[^=]{1,40})?(?::=|=(?![=>]))/u;
 const DEFINES =
   /\b(?:function|func|fun|fn|def|class|module|interface|trait|enum|struct|type|const|let|var|val|final|static|case)\b/;
 /** It only says that the file uses the name; where and how is in another line. */
@@ -66,11 +71,55 @@ function placesOf(wanted: string, snapshot: Snapshot, isShown: (path: string) =>
     const { before, after } = definition === undefined ? AROUND_USE : AROUND_DEFINITION;
     const use = at.find((index) => !IMPORTS.test(lines[index]));
     const line = definition ?? use ?? at[0];
-    const excerpt = lines.slice(Math.max(0, line - before), line + after + 1).join("\n");
-    found.push({ path, lines: excerpt, rank: definition !== undefined ? 0 : use !== undefined ? 1 : 2 });
+    const more = [...new Set([...usesOfWhatHolds(lines, at, wanted), ...at])]
+      .filter((index) => index < line - before || index > line + after)
+      .filter((index) => !IMPORTS.test(lines[index]))
+      .slice(0, MORE_IN_FILE);
+    const spans = [
+      { from: line - before, to: line + after },
+      ...more.map((index) => ({ from: index - AROUND_MORE.before, to: index + AROUND_MORE.after })),
+    ];
+    found.push({
+      path,
+      lines: excerptOf(lines, spans),
+      rank: definition !== undefined ? 0 : use !== undefined ? 1 : 2,
+    });
   }
   found.sort((one, two) => one.rank - two.rank);
   return withinLimit([...textsNaming(wanted, snapshot), ...found.slice(0, MOST_PLACES)]);
+}
+
+/** A value is read into a variable and used further on, under that name: what is done with it is there. */
+function usesOfWhatHolds(lines: string[], at: number[], wanted: string): number[] {
+  return at.flatMap((index) => {
+    const holder = HOLDS.exec(lines[index])?.[1];
+    if (
+      !holder ||
+      holder.length < SHORTEST_NAME ||
+      holder === wanted ||
+      !isAfter(lines[index], holder, wanted)
+    )
+      return [];
+    const isNamed = new RegExp(`(?<![\\p{L}\\p{N}_$@])${holder.replace("$", "\\$")}(?![\\p{L}\\p{N}_])`, "u");
+    const next = lines.findIndex(
+      (line, later) => later > index && line.length <= LONGEST_LINE && isNamed.test(line),
+    );
+    return next === -1 ? [] : [next];
+  });
+}
+
+const isAfter = (line: string, holder: string, wanted: string) =>
+  line.indexOf(wanted) > line.indexOf(holder) + holder.length;
+
+/** The lines of these places in the file's order, with a mark where some are left out. */
+function excerptOf(lines: string[], spans: { from: number; to: number }[]): string {
+  const shown = new Set(
+    spans.flatMap(({ from, to }) => Array.from({ length: to - from + 1 }, (_, step) => from + step)),
+  );
+  const inOrder = [...shown].filter((index) => index >= 0 && index < lines.length).sort((a, b) => a - b);
+  return inOrder
+    .flatMap((index, nth) => (nth > 0 && index > inOrder[nth - 1] + 1 ? ["…", lines[index]] : [lines[index]]))
+    .join("\n");
 }
 
 /** `teams/invite.html.erb` is the file that `teams/invite` or `invite` names. */
