@@ -11,7 +11,7 @@ import { placesNaming } from "../select/find-lines.ts";
 import { ruleFilesFor } from "./app-rules.ts";
 import { changeBehind, claimsTogether, diffsOf, namesBehindNews, questionAbout } from "./change-behind.ts";
 import { PROOFS, type ProofsAnswer } from "./answers.ts";
-import { passedOver } from "./evidence-checks.ts";
+import { kindsWithoutPlace, passedOver } from "./evidence-checks.ts";
 import { faultsIn } from "./faults.ts";
 import { inPartsThatFit, type Part, viewOf } from "./parts.ts";
 import {
@@ -218,6 +218,8 @@ function settle(
     if (fact) told.fact = fact;
     if (next.isFirst && told.change === "new")
       objections.push(...passedOver(proof, told.files, reading.snapshot));
+    // After the last round a fact stays, as with other small objections.
+    if (told.change === "new") objections.push(...kindsWithoutPlace(proof, told.files, reading.snapshot));
     told.proven = objections.length === 0 || (next.isLast && isUsable);
     if (told.proven) finishTasks(reading, told, proof.finished_by.controls);
     else next.notes.set(told.id, objections.join(" "));

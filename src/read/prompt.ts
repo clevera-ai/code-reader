@@ -73,7 +73,7 @@ function usesText(reading: Reading, files: string[]): string {
   const uses = usesElsewhere(files, reading.snapshot);
   if (uses.length === 0) return "";
   const blocks = uses.map(({ path, lines }) => fenced("use", `path: ${path}\n${lines}`));
-  return `\n\nSome lines from elsewhere that use them, to show how a customer gets there. Write no facts about these:\n\n${blocks.join("\n\n")}`;
+  return `\n\nSome lines from elsewhere that use them, to show how a customer gets there and what they are there for. A part that is put on the screen only for some kinds of thing, or in some windows, is there in those alone, whatever its own words leave open: a fact about it names them. Write no facts about these lines:\n\n${blocks.join("\n\n")}`;
 }
 
 /** One fact as a line for a model, under a short name instead of its id. */

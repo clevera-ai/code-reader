@@ -161,6 +161,8 @@ export interface Proof {
   finished_by: { controls: string[]; line: string };
   /** Every condition in the way. All but the obvious ones become the fact's `roles`, `plans` and `needs`. */
   needs: { kind: "role" | "plan" | "need" | "obvious"; what: string; line: string }[];
+  /** Of a part that several screens or kinds of thing share: those the fact names, each with the line that puts it there. */
+  there_for: { what: string; line: string }[];
   /** In an update: the lines by which the change gets to a customer, from the changed one to what they meet. */
   way: string[];
   /** Of a corrected fact: what it doesn't say any more, with the changed line that made it false. */
@@ -180,6 +182,7 @@ export const PROOFS = object({
       met_at: text,
       finished_by: object({ controls: list(text), line: text }),
       needs: list(object({ kind: oneOf("role", "plan", "need", "obvious"), what: text, line: text })),
+      there_for: list(object({ what: text, line: text })),
       way: list(text),
       gone: list(object({ what: text, line: text })),
       result: oneOf("right", "fix", "drop", "look_up"),
