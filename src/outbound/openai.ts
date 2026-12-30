@@ -12,22 +12,29 @@ import { costOf, mostCost, type ModelAccess, type Price, type Question } from ".
 interface Model {
   id: string;
   price: Price;
+  /** Can it be asked for at half the price, for answers that may take longer? OpenAI calls that "flex". */
+  hasHalfPrice: boolean;
 }
 
 /** Reads the code. Most of the work is its, so it is a cheap one. */
 export const READER: Model = {
   id: "gpt-6-luna",
   price: { input: 0.1, cached: 0.01, cacheWrite: 0.125, output: 0.5 },
+  hasHalfPrice: true,
 };
 /** Plans the reading and checks the facts, with few and short questions. */
 export const CHECKER: Model = {
   id: "gpt-6.2-sol",
   price: { input: 2, cached: 0.1, cacheWrite: 2.5, output: 10 },
+  hasHalfPrice: false,
 };
 
 const ADDRESS = "https://api.openai.com/v1/responses";
 const MOST_OUTPUT_TOKENS = 32_000;
 const LONGEST_ANSWER_MS = 7 * 60_000;
+const LONGEST_HALF_PRICE_ANSWER_MS = 15 * 60_000;
+/** After OpenAI had no room for a question at half the price, or lost its answer. */
+const FULL_PRICE_FOR_MS = 2 * 60_000;
 
 /**
  * The second model as the rest of the reader sees it. Its questions (`read/plan.ts`, `read/check-facts.ts`) hold names and sizes
@@ -39,6 +46,8 @@ export interface Checker {
 
 interface ResponseBody {
   status?: string;
+  /** "flex" when it was answered at half the price. */
+  service_tier?: string;
   output?: { type: string; content?: { type: string; text?: string }[] }[];
   usage?: {
     input_tokens: number;
@@ -56,6 +65,8 @@ export class OpenAI {
   readonly #model: Model;
   readonly #access: ModelAccess;
   readonly #pace = new Pace();
+  /** Infinity: this account can't have it at all. */
+  #fullPriceUntil = 0;
   /** The shared files come with many questions; they are cleaned once. */
   #cleanShared = { from: "", to: "" };
 
@@ -79,8 +90,12 @@ export class OpenAI {
         const settle = await budget.reserve(most);
         let cost = 0;
         try {
-          const { response, body, isCostUnknown } = await this.#send(clean, effort);
+          // Decided at every try: one that found no room is asked again at the full price, right away.
+          const atHalfPrice =
+            this.#model.hasHalfPrice && limits.hasTime && Date.now() >= this.#fullPriceUntil;
+          const { response, body, isCostUnknown } = await this.#send(clean, effort, atHalfPrice);
           cost = isCostUnknown ? most : this.#costOf(body, question.name);
+          if (atHalfPrice && this.#hadNoRoom(response, body)) return { failed: true, isNoFault: true };
           const outcome = this.#understand<Answer>(question, response, body);
           if (body?.incomplete_details?.reason === "max_output_tokens") {
             // It ran out of room while thinking. Once more with less of that; a third try would go the same way.
@@ -115,6 +130,7 @@ export class OpenAI {
   async #send(
     question: Question & { shared: string; code: string },
     effort: string,
+    atHalfPrice: boolean,
   ): Promise<{ response: Response | null; body: ResponseBody | null; isCostUnknown: boolean }> {
     // OpenAI reuses its work on a text only up to a marker like this one.
     const reusable = (text: string) => ({
@@ -131,6 +147,9 @@ export class OpenAI {
       max_output_tokens: MOST_OUTPUT_TOKENS,
       reasoning: { effort },
       prompt_cache_key: "code-reader",
+      // Only up to the markers. Otherwise OpenAI also keeps the question itself, at a higher price, and nobody asks it twice.
+      prompt_cache_options: { mode: "explicit" },
+      service_tier: atHalfPrice ? "flex" : "default",
       input: [{ role: "user", content }],
       text: { format: { type: "json_schema", name: question.name, strict: true, schema: question.answer } },
     };
@@ -144,7 +163,7 @@ export class OpenAI {
         },
         body: JSON.stringify(request),
         redirect: "error",
-        signal: AbortSignal.timeout(LONGEST_ANSWER_MS),
+        signal: AbortSignal.timeout(atHalfPrice ? LONGEST_HALF_PRICE_ANSWER_MS : LONGEST_ANSWER_MS),
       });
       return { response, body: (await response.json()) as ResponseBody, isCostUnknown: false };
     } catch (error) {
@@ -152,6 +171,22 @@ export class OpenAI {
       const isTooLate = error instanceof Error && error.name === "TimeoutError";
       return { response, body: null, isCostUnknown: isTooLate || response?.ok === true };
     }
+  }
+
+  /** The next questions are then asked at the full price for a while; each kind of refusal is free. */
+  #hadNoRoom(response: Response | null, body: ResponseBody | null): boolean {
+    // No answer in time. It counts as a failure like any other, only the next try is a quick one.
+    if (!response) this.#fullPriceUntil = Date.now() + FULL_PRICE_FOR_MS;
+    if (response?.status === 429 && body?.error?.code === "flex_unavailable") {
+      this.#fullPriceUntil = Date.now() + FULL_PRICE_FOR_MS;
+      return true;
+    }
+    // This account or project may not use it, or OpenAI has ended it.
+    if (response?.status === 400 && /service_tier|flex/i.test(JSON.stringify(body?.error ?? ""))) {
+      this.#fullPriceUntil = Infinity;
+      return true;
+    }
+    return false;
   }
 
   #understand<Answer>(question: Question, response: Response | null, body: ResponseBody | null): Try<Answer> {
@@ -177,10 +212,12 @@ export class OpenAI {
     const cached = body.usage.input_tokens_details?.cached_tokens ?? 0;
     const cacheWrite = body.usage.input_tokens_details?.cache_write_tokens ?? 0;
     const output = body.usage.output_tokens;
-    const cost = costOf(
+    const fullPrice = costOf(
       { input: body.usage.input_tokens - cached - cacheWrite, cached, cacheWrite, output },
       this.#model.price,
     );
+    const isHalfPrice = body.service_tier === "flex";
+    const cost = isHalfPrice ? fullPrice / 2 : fullPrice;
     this.used = true;
     this.#access.log({
       model: this.#model.id,
@@ -188,6 +225,7 @@ export class OpenAI {
       input: body.usage.input_tokens,
       cached,
       output,
+      half_price: isHalfPrice ? 1 : 0,
       usd: cost,
     });
     return cost;

@@ -2,7 +2,7 @@
 import { languageOf } from "../../src/select/languages.ts";
 import type { RunOptions } from "./world.ts";
 import { commitWith, commitWithMove } from "./commits.ts";
-import { NO_FAULTS } from "./fake-models.ts";
+import { NO_FAULTS } from "./faults.ts";
 import type { Replay } from "./replay.ts";
 
 /** The reader reports every 20 seconds, 60 times as fast here; the rest is for starting it on a busy computer. */
@@ -142,6 +142,23 @@ export const SCENARIOS: Record<string, (replay: Replay) => Promise<void>> = {
     }
     replay.world.models.faults = NO_FAULTS;
     await replay.goTo(changed, "checked in the next run");
+  },
+
+  /** Nobody answers at half the price: the same questions are answered at the full one, in the same run. */
+  async noHalfPrice(replay) {
+    const { models } = replay.world;
+    for (const noHalfPrice of ["full", "forbidden"] as const) {
+      const before = models.sentAway;
+      const changed = replay.changeNumbers(replay.head);
+      models.faults = { ...NO_FAULTS, noHalfPrice };
+      await replay.goTo(changed, `half price ${noHalfPrice}`, 1);
+      models.faults = NO_FAULTS;
+      if (await replay.readsNumbers(changed)) {
+        replay.expect(models.sentAway > before, "the reader asked at half the price first");
+      } else {
+        replay.skip("no answers at half the price", "nothing uses the file with the changed numbers");
+      }
+    }
   },
 
   /** GitHub is out for a moment, and passes can't be renewed at the first try. */

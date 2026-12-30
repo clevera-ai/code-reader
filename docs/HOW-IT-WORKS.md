@@ -71,7 +71,7 @@ A unit is recorded when all of it is done. One that fails halfway leaves nothing
 
 The questions are Markdown files in [`src/read/prompts/`](../src/read/prompts). The shape of every answer is in [`answers.ts`](../src/read/answers.ts), and an answer of another shape is thrown away.
 
-[`src/outbound/openai.ts`](../src/outbound/openai.ts) sends the questions. [`src/outbound/pace.ts`](../src/outbound/pace.ts) slows down when your AI account has a low limit, and sets money aside before each call, so that the spending limit holds. An answer that got lost counts with the most it can have cost.
+[`src/outbound/openai.ts`](../src/outbound/openai.ts) sends the questions. [`src/outbound/pace.ts`](../src/outbound/pace.ts) slows down when your AI account has a low limit, and sets money aside before each call, so that the spending limit holds. An answer that got lost counts with the most it can have cost. The model that reads is asked at half the price first, which OpenAI calls "flex": the same model and the same answers, only slower. When OpenAI has no room for that, when your account can't use it, or when half of the run's time is over, the question goes out at the normal price.
 
 ### 6. Every new text proves itself
 

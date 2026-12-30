@@ -14,11 +14,18 @@ export class RunLimits {
   cause: StopCause | null = null;
   readonly #readUntil: number;
   readonly #finishUntil: number;
+  readonly #halfTime: number;
   #finishing = false;
 
   constructor(minutes: number) {
     this.#finishUntil = Date.now() + minutes * MINUTE;
     this.#readUntil = this.#finishUntil - minutes * MINUTE * FINISHING_SHARE;
+    this.#halfTime = (Date.now() + this.#readUntil) / 2;
+  }
+
+  /** False in the second half of the reading: from there a slow answer could cost a part of the code its turn. */
+  get hasTime(): boolean {
+    return Date.now() < this.#halfTime;
   }
 
   /** The first cause is the one that is reported. */
