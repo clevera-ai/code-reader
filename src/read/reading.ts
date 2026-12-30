@@ -27,6 +27,8 @@ export interface ToldFact extends Evidence {
   tasks: string[];
   /** An update brought it, so a changed line has to lead to it. False for what was read as a whole. */
   isNews: boolean;
+  /** Held against another repository for the first time: no line of this code changed. */
+  isFromOthers?: boolean;
   /** The line of the change it was found by; whoever proves it has to see that part of the change. */
   changedLine?: string;
   /** Why it may not leave the run as it is worded; empty when it may. */
@@ -91,6 +93,11 @@ export interface Reading {
   readonly unitChanges: Map<string, FileChange[]>;
   /** With the old code at hand, only what changed can bring new facts, once a unit was read. */
   readonly hasOldCode: boolean;
+  /**
+   * The commits in which other repositories were searched, now or, for one that can't be had in this run, last time. One that is
+   * not in here yet is new (`first-look.ts`).
+   */
+  readonly otherCommits: Record<string, string>;
   /** Reports how far a stage is; may save a checkpoint. */
   onProgress(stage: "choosing" | "reading" | "checking", done: number, total: number): void;
 }
@@ -116,6 +123,7 @@ export function tell(
   const needsCheck = isNew || told.change === "meaning" || reading.unchecked.has(told.id);
   reading.told.set(told.id, {
     also: [],
+    elsewhere: reading.homes.get(told.id)?.elsewhere,
     compared: told.change === "same",
     placed: !isNew,
     proven: !isNew && told.change !== "meaning",

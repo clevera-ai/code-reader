@@ -59,6 +59,7 @@ export function judgeProof(
       : []),
     ...(told.isNews || corrects ? unreached(proof, diffs, shown) : []),
     ...(corrects ? lost(corrects, fact, proof, diffs) : []),
+    ...(told.isFromOthers && old ? lost(old, fact, proof, linesGone(proof, shown)) : []),
   ];
   const objections = [...grave, ...faultsIn(fact)];
   return { fact, objections, isUsable: grave.length === 0 && withinLimits(fact) !== null };
@@ -117,6 +118,10 @@ function unreached({ way }: Proof, diffs: string[], shown: ShownText): string[] 
     ? []
     : [`These lines under "way" are nowhere in the code you were shown: ${madeUp.join(" | ")}`];
 }
+
+/** The lines of another repository that made a part false, in the form of a change. */
+const linesGone = ({ gone }: Proof, shown: ShownText): string[] =>
+  gone.filter(({ line }) => shown.has(line)).map(({ line }) => `+${line}`);
 
 function lost(old: Fact, fact: Fact, proof: Proof, diffs: string[]): string[] {
   const parts = partsLostWithoutReason(old, fact, proof, diffs).map((part) => JSON.stringify(part));

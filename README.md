@@ -79,13 +79,14 @@ Add `preview: true` under `with:` and run the workflow. The run's summary lists 
 | **Who started the run** (GitHub user name), workflow file, run number | Yes | No | Yes, in the identity that GitHub signs |
 | **Progress, counts and AI cost** | Yes | No | Yes |
 
+- **Another repository**, when your workflow file [names one](#a-product-in-several-repositories), is treated like this one: read in memory, with the same files left out and secrets hidden. OpenAI gets only the lines that were looked up, and Clevera never gets any.
 - **OpenAI** is the only AI provider. One of its models reads the selected files and writes the facts. When code changed, it also gets the lines that were removed or added. Requests are sent with response storage turned off (`store: false`).
 - **A second OpenAI model** plans the reading and checks the facts, and is never given code. It sees the names and sizes of files and folders and the names of your packages, to plan the reading. It sees the facts that passed the safety check, to check them.
 - **Downloads.** The run gets this reader from GitHub and its packages from the npm registry.
 
 ### Who can open the notes
 
-Notes for the next run say which files each fact came from. They are encrypted in your run before Clevera stores them. The key is made from an id that Git computes from your repository's contents ([`src/notes/seal.ts`](src/notes/seal.ts)). Everyone who can read your repository can work out that key. For a private repository that is your team, and Clevera is never sent the id. For a public repository it is everyone.
+Notes for the next run say which files each fact came from. They are encrypted in your run before Clevera stores them. The key is made from an id that Git computes from your repository's contents ([`src/notes/seal.ts`](src/notes/seal.ts)). When a fact rests on [another repository](#a-product-in-several-repositories), they hold that one's name, its commit id and the names that both have in their code. Everyone who can read your repository can work out that key. For a private repository that is your team, and Clevera is never sent the id. For a public repository it is everyone.
 
 ## How your code is protected
 
@@ -126,6 +127,7 @@ Set these under `with:` in your workflow file.
 |---|---|---|
 | `source` | Required | Names this repository in Clevera |
 | `preview` | `false` | Lists the files that would be read, then stops |
+| `look-up-in` | Empty | Other repositories of the same product to [look things up in](#a-product-in-several-repositories) |
 | `runner` | `ubuntu-24.04` | Uses your own runner, by its label. Needs your own AI key |
 | `server` | `https://app.clevera.ai` | The Clevera address. Leave it out unless Clevera filled it in |
 
@@ -139,6 +141,26 @@ To use your own OpenAI account, save its key as a repository secret and add this
 ```
 
 The key is used in your run and never sent to Clevera. OpenAI bills you, and Clevera sets a spending limit for each run.
+
+### A product in several repositories
+
+A plugin runs in its core, and an app asks its server. What decides a fact about one is then in the code of the other: which orders count, or who may do something. Name that repository, and the reader looks such things up there:
+
+```yaml
+    with:
+      source: cvs_xxxxxxxx
+      look-up-in: acme/core
+    secrets:
+      look-up-token: ${{ secrets.CLEVERA_LOOK_UP_TOKEN }}
+```
+
+- **It is only searched.** The reader shows the model the lines that a fact hangs on, and writes no facts about that repository. To have its own facts too, add it to Clevera as well.
+- **The token** is needed for a private repository, because GitHub lets a run read only its own. Make a [fine-grained token](https://github.com/settings/personal-access-tokens/new) for that one repository with **Contents: Read-only** and nothing else, and save it as a secret of this repository. Such a token covers one owner's repositories and ends after a year at most. It goes to GitHub only, never to Clevera or OpenAI. A public repository needs none.
+- **You decide which.** Only your workflow file names repositories. Clevera can't make a run read another one.
+- Up to three, separated by commas. `acme/core@develop` names a branch; without one, it is the default branch.
+- When a repository can't be had, because the token has expired for example, the run goes on without it and says so.
+- **The first run with it** also looks again at the facts you have that share names with that code, and corrects those that lack something.
+- **When its code changes**, the facts that rest on the changed lines are looked at again after the next merge here.
 
 ## Versions
 
@@ -155,6 +177,7 @@ The run's summary says what happened. The most common causes:
 | GitHub did not hand over the code | Add `contents: read` under `permissions` |
 | The workflow or an action is not allowed | Ask an organization owner to allow `clevera-ai/code-reader`, `actions/checkout` and `actions/setup-node` in the Actions settings |
 | Wrong repository or branch | Copy the file from Clevera again. Each repository has its own |
+| Nothing could be looked up in another repository | Check its name under `look-up-in`, and that the token hasn't expired and may read its contents |
 | No product code was found | Run a [preview](#see-what-would-be-read). It shows what was left out, and why |
 | Some parts are not read yet | Run the workflow again. It continues where the last run ended; so does your next merge |
 | The AI provider did not answer | Run it again later. With your own key, check that it works and has credit |

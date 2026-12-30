@@ -37,7 +37,7 @@ export async function checkFacts(facts: FactToCheck[], snapshot: Snapshot): Prom
     for (const label of fact.labels) traces.expectLabel(label);
     traces.expectRoute(fact.route, wordsOfRoute(fact.route));
   }
-  if (facts.length > 0) await traces.lookThrough(snapshot);
+  if (facts.length > 0) await lookThroughAll(traces, snapshot);
 
   const result: SafetyResult = {
     safe: new Set(),
@@ -61,11 +61,17 @@ export async function checkFacts(facts: FactToCheck[], snapshot: Snapshot): Prom
   return result;
 }
 
+/** What came from another repository of the product may not leave either. */
+async function lookThroughAll(traces: Traces, snapshot: Snapshot): Promise<void> {
+  await traces.lookThrough(snapshot);
+  for (const other of snapshot.others ?? []) await traces.lookThrough(other.snapshot);
+}
+
 /** The same check for a single text. Reasons; empty means safe. */
 export async function checkText(text: string, snapshot: Snapshot): Promise<string[]> {
   const traces = new Traces();
   lookFor(text, traces);
-  await traces.lookThrough(snapshot);
+  await lookThroughAll(traces, snapshot);
   return [...new Set(reasonsIn(text, traces))];
 }
 

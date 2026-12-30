@@ -35,6 +35,35 @@ export async function treeIdOf(repositoryId: string, commit: string, token: stri
   return treeId;
 }
 
+/**
+ * The id of a repository and the latest commit of a branch, by its name; without a branch, of the one GitHub shows first. Throws
+ * CommitGone when there is no such repository or branch, or when the token may not read it: GitHub doesn't tell which.
+ */
+export async function latestOf(
+  { owner, repository, branch }: RepositoryName,
+  token: string,
+): Promise<{ repositoryId: string; commit: string }> {
+  const at = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repository)}`;
+  const about = (await (await askUntilAnswered(at, token)).json()) as {
+    id?: number;
+    default_branch?: string;
+  };
+  const wanted = encodeURIComponent(branch || (about.default_branch ?? ""));
+  const latest = (await (await askUntilAnswered(`${at}/commits/${wanted}`, token)).json()) as {
+    sha?: string;
+  };
+  const found = { repositoryId: String(about.id ?? ""), commit: latest.sha ?? "" };
+  requireIds(found.repositoryId, found.commit);
+  return found;
+}
+
+export interface RepositoryName {
+  owner: string;
+  repository: string;
+  /** Empty: the default one. */
+  branch: string;
+}
+
 /** GitHub answers with the address of a download server. That server gets no token. */
 async function openArchive(repositoryId: string, commit: string, token: string): Promise<Readable> {
   requireIds(repositoryId, commit);

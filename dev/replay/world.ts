@@ -20,6 +20,8 @@ export interface RunOptions {
   killAfter?: { calls: number; signal: "SIGKILL" | "SIGTERM" };
   minutes?: number;
   ownKeys?: boolean;
+  /** Other repositories, as the workflow file names them. */
+  lookUpIn?: string;
 }
 
 /** Numbers that look random and are the same in every replay with the same seed. */
@@ -38,6 +40,11 @@ export class World {
   readonly goneCommits = new Set<string>();
   /** The next so many answers of GitHub are a 502. */
   gitHubFails = 0;
+  /** The latest commit of `acme/core`, another repository; empty when nobody may read it. Its commits are in the same folder. */
+  otherHead = "";
+  /** Commits whose code was handed over. */
+  readonly archives: string[] = [];
+  lastLog = "";
   readonly folder: string;
   #server: Server | null = null;
   #child: ChildProcess | null = null;
@@ -93,6 +100,7 @@ export class World {
           ACTIONS_ID_TOKEN_REQUEST_TOKEN: "x",
           CLEVERA_SERVER: "https://clevera.invalid",
           CLEVERA_SOURCE: "cvs_replay",
+          CLEVERA_LOOK_UP_IN: options.lookUpIn ?? "",
           ...(options.ownKeys ? { OPENAI_API_KEY: "own-o" } : {}),
         },
       },
@@ -110,6 +118,7 @@ export class World {
       child.on("close", (code, by) => resolve([code, by])),
     );
     this.clevera.runDied();
+    this.lastLog = log;
     return { exitCode, signal, log };
   }
 
@@ -137,9 +146,15 @@ export class World {
       this.gitHubFails--;
       return json(response, 502, {});
     }
+    if (path.startsWith("repos/")) {
+      if (this.otherHead === "") return json(response, 404, {});
+      const isBranch = path.includes("/commits/");
+      return json(response, 200, isBranch ? { sha: this.otherHead } : { id: 2, default_branch: "main" });
+    }
     const commit = path.split("/").at(-1)!;
     if (this.goneCommits.has(commit)) return json(response, 404, {});
     if (host === "codeload.github.com") {
+      this.archives.push(commit);
       const options = { maxBuffer: 3e9 };
       const tar = execFileSync(
         "git",

@@ -89,6 +89,14 @@ export interface Snapshot {
   wording: Wording[];
   /** Project files such as package.json. Used here to find the apps and follow imports; no model ever gets them. */
   manifests: Map<string, string>;
+  /** Other repositories of the same product, which the workflow file names. Lines are looked up there; no fact is written about them. */
+  others?: OtherRepository[];
+}
+
+export interface OtherRepository {
+  /** `acme/core` */
+  name: string;
+  snapshot: Snapshot;
 }
 
 export interface SourceFile {
@@ -215,6 +223,8 @@ export interface Notes {
   shared: string[];
   /** Notes of an earlier version lack some; they are then worked out in the next run that reads something. */
   appRules?: Partial<AppRules>;
+  /** The commit in which each other repository was searched, by its name. */
+  others?: Record<string, string>;
   /** Where each fact comes from. */
   evidence: Record<string, Evidence>;
   /** Files and folders the plan decided hold nothing for customers, with the reason. */
@@ -241,4 +251,6 @@ export interface Evidence {
   files: string[];
   /** Other units that show the same thing. */
   also?: string[];
+  /** Names whose lines in another repository prove the fact. */
+  elsewhere?: string[];
 }

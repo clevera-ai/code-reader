@@ -4,6 +4,7 @@
  */
 import { CommitGone, ReaderError } from "./errors.ts";
 import { type ArchiveSource, readCommit } from "./fetch/snapshot.ts";
+import { readOthers } from "./fetch/other-repositories.ts";
 import { Heartbeat } from "./heartbeat.ts";
 import { lockReading, openReading } from "./notes/checkpoint.ts";
 import { openNotes } from "./notes/notes.ts";
@@ -19,7 +20,7 @@ import type { Reading } from "./read/reading.ts";
 import { startReading } from "./read/start-reading.ts";
 import { ProgressLine, say, sayError, summarize, warn } from "./report/log.ts";
 import { makeResult } from "./report/result.ts";
-import { ERRORS, resultText, skippedText } from "./report/summary.ts";
+import { ERRORS, missingText, resultText, skippedText } from "./report/summary.ts";
 import { RunLimits } from "./run-limits.ts";
 import { readSettings, type Settings } from "./settings.ts";
 import type { Snapshot } from "./types.ts";
@@ -72,6 +73,13 @@ async function read(settings: Settings): Promise<void> {
     const treeIdFor = (of: string) => treeIdOf(repositoryId, of, gitHubToken);
     const snapshot = await readCommit(archive, commit);
     if (snapshot.files.size === 0) throw new ReaderError("nothing_to_read");
+    const { others, missing, asBefore } = await readOthers(
+      settings.lookUpIn,
+      settings.lookUpToken || gitHubToken,
+    );
+    snapshot.others = others;
+    if (others.length > 0) say(`Looks things up in ${others.map(({ name }) => name).join(", ")} too.`);
+    if (missing.length > 0) warn(missingText(missing));
     treeId = await treeIdFor(commit);
 
     // 3. Open what earlier runs left: notes of the last finished one, and how far an unfinished one got.
@@ -94,6 +102,7 @@ async function read(settings: Settings): Promise<void> {
       notes,
       saved,
       oldCode,
+      oldOthers: await asBefore(notes?.others ?? {}),
       known: job.facts,
       gone: job.gone,
       onProgress: (stage, done, total) => progress.set(stage, done, total),
