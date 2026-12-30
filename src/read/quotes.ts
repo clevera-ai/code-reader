@@ -6,6 +6,9 @@ const SHORTEST_QUOTE = 3;
 /** Spaces and escapes are what a copy gets wrong without meaning anything else. */
 const plain = (text: string): string => text.replace(/[\s\\]+/g, "");
 
+/** Marks that a copy puts around the line. */
+const withoutMarks = (line: string): string => line.replace(/^["'`]+|["'`]+[,;]?$/g, "");
+
 /** A copy may put together what stands on neighbouring lines, such as a button and the condition around it. */
 const MOST_PIECES = 3;
 const SHORTEST_PIECE = 5;
@@ -26,7 +29,16 @@ export class ShownText {
       .map(plain)
       .filter((line) => line !== "");
     const isLongEnough = lines.join("").length >= SHORTEST_QUOTE;
-    return isLongEnough && lines.every((line) => this.#text.includes(line) || this.#hasPieces(line));
+    return isLongEnough && lines.every((line) => this.#hasLine(line) || this.#hasUnmarked(line));
+  }
+
+  #hasUnmarked(line: string): boolean {
+    const inside = withoutMarks(line);
+    return inside.length >= SHORTEST_QUOTE && inside !== line && this.#hasLine(inside);
+  }
+
+  #hasLine(line: string): boolean {
+    return this.#text.includes(line) || this.#hasPieces(line);
   }
 
   /** Every piece of the line is there letter for letter, all of them close together. */

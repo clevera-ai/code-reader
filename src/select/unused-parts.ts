@@ -4,12 +4,24 @@
  *
  * A part counts as unused only when its name stands nowhere else, not even in a text or a comment. That finds fewer of them than
  * following imports would, but frameworks that load parts by their name can't be mistaken for not using them.
+ *
+ * Older apps and most plugins for WordPress keep their screens in plain `.js` files. No framework finds those by their name, so
+ * there a file is used when somebody writes its path.
  */
+import { posix } from "node:path";
 import type { LeftOutReason } from "../types.ts";
 import { appFinder, appsOf } from "./apps.ts";
 import { addTo, groupBy } from "./lists.ts";
 
 const PART = /\.(?:tsx|jsx|vue|svelte)$/;
+const PLAIN_SCRIPT = /\.[cm]?js$/i;
+/** Elements of a page, written in a script. */
+const LINE_WITH_ELEMENT = /^\s*(?:return\s*\(?\s*)?<(?:[A-Z][\w.]*|[a-z]+\s+className=)/m;
+/** What an app or a page is started with exports nothing. */
+const HAS_EXPORT = /^\s*export\s|\bmodule\.exports\b/m;
+/** They make pages out of the files in some folders, of plain ones too. */
+const MAKES_PAGES_OF_FILES =
+  /"(?:next|nuxt|gatsby|astro|expo-router|umi|blitz|redwood|@(?:remix-run|react-router|docusaurus|redwoodjs)\/[\w-]+)"\s*:/;
 /** In these folders the framework finds files by their place, unless they lie in a folder for parts. */
 const FOUND_BY_PLACE =
   /(?:^|\/)(?:app|pages?|routes?|screens?|views?|layouts?)\/(?!(?:[^/]+\/)*components?\/)/i;
@@ -28,12 +40,25 @@ const WORD = /[A-Za-z][\w-]*/g;
 /** With more than this share unused, the app loads its parts in a way we don't see, and all of them are read. */
 const MOST_UNUSED = 0.25;
 
+export const isPlainScreen = (path: string, text: string): boolean =>
+  PLAIN_SCRIPT.test(path) && LINE_WITH_ELEMENT.test(text);
+
 export function unusedParts(
   files: Map<string, string>,
   manifests: Map<string, string>,
 ): Map<string, LeftOutReason> {
-  const namesOf = new Map<string, string[]>();
   const loaded = foldersLoaded(files);
+  const unused = partsNobodyNames(files, manifests, loaded);
+  for (const path of screensNobodyImports(files, manifests, loaded)) unused.set(path, "not used");
+  return unused;
+}
+
+function partsNobodyNames(
+  files: Map<string, string>,
+  manifests: Map<string, string>,
+  loaded: Set<string>,
+): Map<string, LeftOutReason> {
+  const namesOf = new Map<string, string[]>();
   for (const [path, text] of files) {
     if (!PART.test(path) || FOUND_BY_PLACE.test(path) || STARTS_AN_APP.test(text)) continue;
     if (path.split("/").some((folder) => loaded.has(folder))) continue;
@@ -59,6 +84,52 @@ export function unusedParts(
     if (share > MOST_UNUSED) for (const path of parts) unused.delete(path);
   }
   return unused;
+}
+
+function screensNobodyImports(
+  files: Map<string, string>,
+  manifests: Map<string, string>,
+  loaded: Set<string>,
+): string[] {
+  const appOf = appFinder(appsOf(manifests));
+  const screens = [...files].filter(
+    ([path, text]) =>
+      isPlainScreen(path, text) &&
+      HAS_EXPORT.test(text) &&
+      !STARTS_AN_APP.test(text) &&
+      !path.split("/").some((folder) => loaded.has(folder)) &&
+      !MAKES_PAGES_OF_FILES.test(manifests.get(`${appOf(path)}package.json`) ?? ""),
+  );
+  const usedBy = new Map<string, Set<string>>();
+  for (const [user, text] of [...files, ...manifests]) {
+    for (const [, written] of text.matchAll(PATH_WRITTEN)) {
+      // `"./index"` and `".."` mean the folder that the file is in.
+      const name = lastOfPath(written.startsWith(".") ? posix.join(posix.dirname(user), written) : written);
+      const users = usedBy.get(name);
+      if (users) users.add(user);
+      else usedBy.set(name, new Set([user]));
+    }
+  }
+  // What only an unused screen imports is unused as well.
+  const unused = new Set<string>();
+  for (let before = -1; before !== unused.size;) {
+    before = unused.size;
+    for (const [path] of screens) {
+      const users = [...(usedBy.get(lastOfPath(path)) ?? [])];
+      if (!users.some((user) => user !== path && !unused.has(user))) unused.add(path);
+    }
+  }
+  return unused.size > screens.length * MOST_UNUSED ? [] : [...unused];
+}
+
+/** `"../components/list-group"`, `'./form.js'`, `"build/admin.js"`: what a path in quotes ends with. */
+const PATH_WRITTEN = /["'`](\.{1,2}|[^"'`\s]*\/[^"'`\s]*|[\w.-]+\.[cm]?js)["'`]/g;
+
+/** `cards/list-group/index.js` and `../list-group` are both "list-group". */
+function lastOfPath(path: string): string {
+  const parts = path.replace(/\.[cm]?js$/i, "").split("/");
+  if (parts.at(-1) === "index" && parts.length > 1) parts.pop();
+  return parts.at(-1)!.toLowerCase();
 }
 
 /** `EmailInviteForm`, `email-invite-form` and `emailInviteForm` are the same part. */

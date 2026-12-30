@@ -20,6 +20,16 @@ const REPOSITORY: Record<string, [text: string, outcome: string]> = {
   "lib/changelog_page.dart": ["class ChangelogPage {}", "read"],
   LICENSE: ["Anyone may use this.", "documentation"],
   "scripts/build.js": ["#!/usr/bin/env node\nconsole.log(1);", "infrastructure"],
+  "admin/src/index.js": ['import Form from "./forms/gift-form";\nrender(<Form />);', "read"],
+  "admin/src/forms/gift-form/index.js": ['export default () => (\n  <Form className="gift" />\n);', "read"],
+  "admin/src/forms/ribbon.js": [
+    'import "./gift-form";\nexport const Ribbon = () => (\n  <Row />\n);',
+    "read",
+  ],
+  "admin/src/forms/list.js": ['export const List = () => [\n  <Row />];\nimport("./ribbon");', "read"],
+  "admin/src/old-form.js": ["export const OldForm = () => (\n  <Form />\n);", "not used"],
+  "admin/src/page.js": ['import "./forms/list";\nexport const Page = () => (\n  <Main />\n);', "read"],
+  "admin/src/start.js": ['import "./page";', "read"],
   "docs/setup.md": ["# How to install", "documentation"],
   "ios/TeamView.swift": ['struct TeamView: View { var body: some View { Text("Team") } }', "read"],
   "android/app/src/main/res/layout/team.xml": [
