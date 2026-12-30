@@ -4,7 +4,7 @@
  */
 import type { Snapshot } from "../types.ts";
 import { isSameToReaders } from "./fact-text.ts";
-import { namesShared } from "./other-code.ts";
+import { elsewhereOf, namesShared } from "./other-code.ts";
 import { promptFrom } from "./prompt.ts";
 import { prove } from "./prove.ts";
 import { keepKnownText, plainFact, type Reading, tell, type ToldFact } from "./reading.ts";
@@ -23,8 +23,11 @@ export async function lookInNewOthers(reading: Reading): Promise<void> {
     isAnswered = (await prove(reading, unit, claims)) && isAnswered;
   });
   for (const told of facts) {
-    if (!told.proven || isSameToReaders(told.fact, plainFact(reading.known.get(told.id)!)))
-      keepKnownText(reading, told);
+    const { elsewhere = [] } = told;
+    const isSame = isSameToReaders(told.fact, plainFact(reading.known.get(told.id)!));
+    // Without a line from there, it is only another way to say what a person approved.
+    if (!told.proven || isSame || elsewhere.length === 0) keepKnownText(reading, told);
+    told.elsewhere = elsewhereOf(reading.homes.get(told.id), { elsewhere });
   }
   // Else the next run does it.
   if (!isAnswered) return;
@@ -41,7 +44,17 @@ function factsToHoldAgainst(reading: Reading, snapshot: Snapshot): ToldFact[] {
     if (namesShared(place.files, snapshot).length === 0) return [];
     const { unit, files, also = [] } = place;
     const fact = plainFact(reading.known.get(id)!);
-    tell(reading, { id, fact, change: "meaning", why: WHY, unit, files, also, isFromOthers: true });
+    tell(reading, {
+      id,
+      fact,
+      change: "meaning",
+      why: WHY,
+      unit,
+      files,
+      also,
+      elsewhere: [],
+      isFromOthers: true,
+    });
     return [reading.told.get(id)!];
   });
 }

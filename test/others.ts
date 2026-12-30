@@ -140,6 +140,9 @@ async function checkFirstLook(): Promise<void> {
     [told.change, told.fact.statement],
     ["meaning", correction.statement],
   );
+  const ownLine = { decided_by: "return 'nights-stayed';", met_at: "return 'nights-stayed';" };
+  const reworded = await lookIn({ ...ownLine, result: "fix", fact: [{ ...correction, files: [RULE] }] });
+  expect("without a line from there, the approved words stay", reworded.told.get("stays")!.fact, known.stays);
   const dropped = await lookIn({ result: "drop" });
   expect("and none is lost", dropped.told.get("stays")!.change, "same");
 }
