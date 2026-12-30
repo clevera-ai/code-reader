@@ -7,6 +7,7 @@ import { findEffects } from "../update/effects.ts";
 import { findAppRules } from "./app-rules.ts";
 import { placeAreas } from "./areas.ts";
 import { checkNewAndChanged } from "./check-facts.ts";
+import { lookInNewOthers } from "./first-look.ts";
 import { joinNews } from "./join-news.ts";
 import { joinRepeats } from "./join-repeats.ts";
 import { lookAtTouchedFacts, settleDoubts } from "./look-again.ts";
@@ -45,6 +46,8 @@ export async function readCode(reading: Reading, budget: Budget): Promise<void> 
   // Known facts whose code was not found. Looking for them may have corrected more of them.
   await settleDoubts(reading);
   await weighChanges(reading, weighed);
+
+  await lookInNewOthers(reading);
 
   // The second model looks at what is left, and what it asks and proposes is held against the code once more.
   await placeAreas(reading);

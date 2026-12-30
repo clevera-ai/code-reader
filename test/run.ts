@@ -6,6 +6,7 @@ import { checkArchive } from "./archive.ts";
 import { checkConnections } from "./connections.ts";
 import { finish } from "./expect.ts";
 import { checkLargeFiles } from "./large-files.ts";
+import { checkOthers } from "./others.ts";
 import { checkProof } from "./proof.ts";
 import { checkSettings } from "./settings.ts";
 import { checkSafety } from "./safety.ts";
@@ -27,6 +28,7 @@ const CHECKS: Record<string, () => void | Promise<void>> = {
   largeFiles: checkLargeFiles,
   proof: checkProof,
   settings: checkSettings,
+  others: checkOthers,
   tasks: checkTasks,
   secrets: checkSecrets,
   safety: checkSafety,

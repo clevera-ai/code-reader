@@ -2,9 +2,11 @@
  * The line that decides a fact often reads a setting by its name in the code, such as `gift_width`, and the form that offers it
  * is described somewhere else. What it is called on screen, and what must be chosen for it to show, stand only there.
  */
+import { allFiles } from "../select/find-lines.ts";
 import type { Snapshot, SourceFile } from "../types.ts";
 import type { Proof } from "./answers.ts";
-import { besideInEntry, indentOf } from "./hidden-conditions.ts";
+import { indentOf } from "../select/blocks.ts";
+import { besideInEntry } from "./hidden-conditions.ts";
 
 /** A name of several words, as code writes them: `gift_width`, `gift-width`, `giftWidth`. */
 const NAME = /[A-Za-z][a-z0-9]*(?:[_-][A-Za-z0-9]+)+|[a-z]+(?:[A-Z][a-z0-9]+)+/g;
@@ -21,7 +23,7 @@ export function behindSettings(proof: Proof, snapshot: Snapshot): string[] {
   const said = JSON.stringify([proof.decided_by, proof.met_at, proof.needs]);
   const told: string[] = [];
   for (const name of names) {
-    const places = [...snapshot.files.values()].flatMap((file) => describedIn(file, name));
+    const places = allFiles(snapshot).flatMap((file) => describedIn(file, name));
     if (places.length === 0 || places.length > MOST_PLACES) continue;
     for (const { path, title, conditions } of places) {
       const open = conditions.filter(

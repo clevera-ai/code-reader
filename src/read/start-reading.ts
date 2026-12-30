@@ -8,10 +8,19 @@ import type { SavedReading } from "../notes/checkpoint.ts";
 import { movedFiles } from "../select/moves.ts";
 import { mostUsefulFirst } from "../select/order.ts";
 import { makeUnits } from "../select/units.ts";
-import type { Evidence, KnownFact, Notes, NotedUnit, ReadingPlan, Snapshot } from "../types.ts";
+import type {
+  Evidence,
+  KnownFact,
+  Notes,
+  NotedUnit,
+  OtherRepository,
+  ReadingPlan,
+  Snapshot,
+} from "../types.ts";
 import { piecesOf } from "../update/effects.ts";
 import { hasSameContent, noteUnits, OldCode } from "../update/what-changed.ts";
 import { likelyPlaces } from "./likely-places.ts";
+import { findChangesElsewhere } from "./other-code.ts";
 import { MOST_TOKENS_AT_ONCE } from "./parts.ts";
 import { NO_RULES, planReading } from "./plan.ts";
 import { plainFact, type Reading, SHARED_UNIT } from "./reading.ts";
@@ -24,6 +33,8 @@ export interface Start extends Pick<Reading, "snapshot" | "limits" | "reader" | 
   /** The code of the commit in `notes`, when GitHub still has it. */
   oldCode: Snapshot | null;
   saved: SavedReading | null;
+  /** Other repositories that changed since, as they were in `notes`. */
+  oldOthers?: OtherRepository[];
 }
 
 /** A repository with this many times the files it had is planned again. */
@@ -62,8 +73,10 @@ export async function startReading(start: Start): Promise<{ reading: Reading; re
     diffs: new Map(),
     unitChanges: new Map(),
     hasOldCode: start.oldCode !== null,
+    otherCommits: commitsOfOthers(start),
   };
   if (notes) takeNotes(reading, notes, start.oldCode);
+  findChangesElsewhere(reading, start.oldOthers ?? []);
   for (const fact of start.gone) {
     if (!reading.gone.has(fact.id))
       reading.gone.set(fact.id, { unit: "", files: [], id: fact.id, ...plainFact(fact) });
@@ -74,6 +87,13 @@ export async function startReading(start: Start): Promise<{ reading: Reading; re
   const guesses = await likelyPlaces(reading, homeless);
   for (const [id, places] of guesses.units) reading.guesses.set(id, places);
   return { reading, resumed };
+}
+
+/** Without those that the known facts were written without. */
+function commitsOfOthers({ snapshot, notes, known }: Start): Record<string, string> {
+  const before = notes?.others ?? {};
+  const others = (snapshot.others ?? []).filter(({ name }) => known.length === 0 || name in before);
+  return { ...before, ...Object.fromEntries(others.map((other) => [other.name, other.snapshot.commit])) };
 }
 
 /** A checkpoint in the form of notes, for the functions that place files and follow moves. */
@@ -203,7 +223,7 @@ function homeNow(
   const unit = present.length === 0 || holds(own) ? own : ([...reading.units.values()].find(holds) ?? own);
   const also = (evidence.also ?? []).filter((id) => id !== unit?.id && reading.units.has(id));
   if (!unit) return null;
-  return { unit: unit.id, files, also };
+  return { unit: unit.id, files, also, elsewhere: evidence.elsewhere };
 }
 
 /** Takes over what an unfinished reading found, where the code is still the same. False when nothing of it can be used. */

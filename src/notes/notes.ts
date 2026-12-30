@@ -15,8 +15,8 @@ export function makeNotes(reading: Reading, settled: Settled, released: Set<stri
   const evidence: Record<string, Evidence> = {};
   for (const [id, home] of reading.homes) if (!settled.absent.has(id)) evidence[id] = home;
   for (const [id, place] of reading.deleted) if (!settled.absent.has(id)) evidence[id] = place;
-  for (const { id, unit, files, also, change } of reading.told.values()) {
-    if (change === "same" || released.has(id)) evidence[id] = { unit, files, also };
+  for (const { id, unit, files, also, elsewhere, change } of reading.told.values()) {
+    if (change === "same" || released.has(id)) evidence[id] = { unit, files, also, elsewhere };
   }
   const unchecked = [...reading.told.values()].filter(({ id, checked }) => !checked && id in evidence);
   const notLookedAt = [...reading.unchecked].filter((id) => !reading.told.has(id) && id in evidence);
@@ -28,6 +28,7 @@ export function makeNotes(reading: Reading, settled: Settled, released: Set<stri
     units: [...reading.units.values()],
     shared: reading.plan.shared,
     appRules: reading.plan.appRules,
+    others: reading.otherCommits,
     evidence,
     skipped: reading.plan.skip,
     unsettled: settled.unsettled,

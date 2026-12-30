@@ -11,6 +11,7 @@ import { joinGroup } from "./join-news.ts";
 import { LikenessIndex, wordsOfFact } from "./likeness.ts";
 import { candidatesFor, LEAST_LIKENESS, LOOKED_UP, type Question } from "./match-candidates.ts";
 import { factLine, fenced, promptFrom } from "./prompt.ts";
+import { elsewhereOf } from "./other-code.ts";
 import { plainFact, type Reading, tell, type ToldFact } from "./reading.ts";
 import { askSafely } from "./read-units.ts";
 import { forEachTogether, groupsOf } from "./together.ts";
@@ -158,6 +159,7 @@ function addPlace(reading: Reading, id: string, fresh: ToldFact): boolean {
   const told = reading.told.get(id);
   if (!told) return false;
   told.also = placesOf(told, fresh);
+  told.elsewhere = elsewhereOf(told, fresh);
   return true;
 }
 
@@ -165,7 +167,12 @@ function giveToKnown(reading: Reading, fresh: ToldFact, known: KnownFact, match:
   if (addPlace(reading, known.id, fresh)) return;
   const home = reading.homes.get(known.id);
   if (reading.doubts.has(known.id) || !home) giveText(reading, fresh, known, match);
-  else reading.homes.set(known.id, { ...home, also: placesOf(home, fresh) });
+  else
+    reading.homes.set(known.id, {
+      ...home,
+      also: placesOf(home, fresh),
+      elsewhere: elsewhereOf(home, fresh),
+    });
 }
 
 /** The known fact wasn't found where it was, and the new one says where it is now, and what it says now. */
@@ -174,14 +181,15 @@ function giveText(reading: Reading, fresh: ToldFact, known: KnownFact, match: Ma
   const home = reading.homes.get(known.id);
   const { unit, files, checked, changedLine } = fresh;
   const also = home ? placesOf({ ...home, unit }, fresh) : [];
+  const elsewhere = elsewhereOf(home, fresh);
   const text = plainFact(known);
   if (match.verdict !== "meaning") {
-    tell(reading, { id: known.id, fact: text, change: "same", why: "", unit, files, also });
+    tell(reading, { id: known.id, fact: text, change: "same", why: "", unit, files, also, elsewhere });
     return;
   }
   // The place names were written by someone who didn't see the known fact; they are not a change.
   const fact = { ...fresh.fact, area: text.area, screen: text.screen, route: text.route || fresh.fact.route };
-  const now = { fact, unit, files, also, checked, changedLine };
+  const now = { fact, unit, files, also, elsewhere, checked, changedLine };
   tell(reading, { id: known.id, change: "meaning", why: match.why, ...now });
 }
 
@@ -190,8 +198,9 @@ function bringBack(reading: Reading, fresh: ToldFact, gone: KnownFact & Evidence
   if (addPlace(reading, gone.id, fresh)) return;
   const fact = match.verdict !== "meaning" ? plainFact(gone) : fresh.fact;
   const why = match.why || "This is in the app again.";
-  const { unit, files, also, checked, changedLine } = fresh;
-  tell(reading, { id: gone.id, fact, change: "meaning", why, unit, files, also, checked, changedLine });
+  const { unit, files, also, elsewhere, checked, changedLine } = fresh;
+  const now = { fact, unit, files, also, elsewhere, checked, changedLine };
+  tell(reading, { id: gone.id, change: "meaning", why, ...now });
 }
 
 function placesOf(place: Evidence, fresh: ToldFact): string[] {

@@ -16,6 +16,7 @@ import { kindsWithoutPlace, passedOver } from "./evidence-checks.ts";
 import { faultsIn } from "./faults.ts";
 import { aboutControls } from "./hidden-conditions.ts";
 import { inPartsThatFit, type Part, viewOf } from "./parts.ts";
+import { aboutOthers, elsewhereOf, restsOn } from "./other-code.ts";
 import {
   appRulesText,
   factLine,
@@ -86,7 +87,8 @@ async function proveGroup(reading: Reading, unit: Part, claims: Claim[]): Promis
   for (const { told } of claims) {
     told.proven = false;
     const hints = told.change === "new" ? aboutControls(told.fact, told.files, reading.snapshot) : "";
-    notes.set(told.id, [...faultsIn(told.fact), hints].join(" ").trim());
+    const others = aboutOthers(told.files, reading.snapshot);
+    notes.set(told.id, [...faultsIn(told.fact), hints, others].join(" ").trim());
   }
   for (const name of namesBehindNews(reading, unit, claims)) {
     const isInView = (path: string) => unit.files.includes(path);
@@ -215,7 +217,7 @@ function settle(
     const { fact, objections, isUsable } = judgeProof(told, proof, shown, {
       controls: told.tasks.flatMap((id) => reading.tasks.get(id)?.controls ?? []),
       old: reading.known.get(told.id),
-      diffs,
+      diffs: told.isFromOthers ? [] : diffs,
       isLast: next.isLast,
     });
     if (fact) told.fact = fact;
@@ -227,8 +229,12 @@ function settle(
     // After the last round a fact stays, as with other small objections.
     if (told.change === "new") objections.push(...kindsWithoutPlace(proof, told.files, reading.snapshot));
     told.proven = objections.length === 0 || (next.isLast && isUsable);
-    if (told.proven) finishTasks(reading, told, proof.finished_by.controls);
-    else next.notes.set(told.id, objections.join(" "));
+    if (told.proven) {
+      finishTasks(reading, told, proof.finished_by.controls);
+      const elsewhere = restsOn(proof, told.files, [...next.found.keys()], reading.snapshot);
+      // A corrected fact was asked about with the change alone; the names it rested on before still count.
+      told.elsewhere = told.change === "new" ? elsewhere : elsewhereOf(told, { elsewhere });
+    } else next.notes.set(told.id, objections.join(" "));
   }
 }
 

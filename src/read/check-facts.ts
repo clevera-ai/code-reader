@@ -12,6 +12,7 @@ import { saysAllOf } from "./kept-parts.ts";
 import { askAgain } from "./look-again.ts";
 import { writeLostTasks } from "./lost-tasks.ts";
 import { tellsTasksOf } from "./main-tasks.ts";
+import { elsewhereOf } from "./other-code.ts";
 import { factLine, fenced, promptFrom, shortNames } from "./prompt.ts";
 import { type Claim, prove } from "./prove.ts";
 import { MOST_EVIDENCE_FILES } from "./read-unit.ts";
@@ -184,7 +185,8 @@ function addTask(
   const files = [...new Set(sources.flatMap((told) => told.files))].slice(0, MOST_EVIDENCE_FILES);
   const also = [...new Set(sources.map((told) => told.unit))].filter((other) => other !== unit);
   const id = newFactId();
-  tell(reading, { id, fact, change: "new", why: "", unit, files, also, checked: true });
+  const elsewhere = elsewhereOf(...sources);
+  tell(reading, { id, fact, change: "new", why: "", unit, files, also, elsewhere, checked: true });
   return { told: reading.told.get(id)!, replaced: factsAt(instead_of) };
 }
 

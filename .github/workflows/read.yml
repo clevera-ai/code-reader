@@ -20,8 +20,15 @@ on:
         description: Your own runner's label. Needs your own AI key.
         type: string
         default: ubuntu-24.04
+      look-up-in:
+        description: Other repositories of the same product, such as "acme/core" or "acme/core@develop". They are searched, and no facts are written about them.
+        type: string
+        default: ""
     secrets:
       openai-api-key:
+        required: false
+      look-up-token:
+        description: Read access to those repositories, when they are private. Goes to GitHub only.
         required: false
 
 permissions:
@@ -60,3 +67,5 @@ jobs:
           CLEVERA_PREVIEW: ${{ inputs.preview }}
           OPENAI_API_KEY: ${{ secrets.openai-api-key }}
           GITHUB_TOKEN: ${{ github.token }}
+          CLEVERA_LOOK_UP_IN: ${{ inputs.look-up-in }}
+          CLEVERA_LOOK_UP_TOKEN: ${{ secrets.look-up-token }}

@@ -2,7 +2,8 @@
  * Finds the places in all code, and in the texts on screen, that name something: a function, a constant, a key, a sentence. A
  * reader sees the files of one screen; what decides a fact about it is often defined in a file nobody would think to show.
  */
-import type { Snapshot } from "../types.ts";
+import type { Snapshot, SourceFile } from "../types.ts";
+import { endOfBlock, startOfFunction, startOfWork } from "./blocks.ts";
 import { tokensOf } from "./tokens.ts";
 
 const SHORTEST_NAME = 3;
@@ -19,6 +20,7 @@ const MOST_FILES_WITH_PIECES = 3;
 const AROUND_USE = { before: 5, after: 5 };
 /** Of the other places in the same file: often one reads a setting and a later one acts on it. */
 const MORE_IN_FILE = 4;
+const MOST_LINES_ABOVE = 40;
 const AROUND_MORE = { before: 1, after: 1 };
 /** `$limit = `, `const limit = `, `limit := `, `let limit: number = `: what holds the value from here on. */
 const HOLDS = /^\s*(?:[a-z]+\s+){0,2}([$@]?[\p{L}_][\p{L}\p{N}_]*)\s*(?::\s*[^=]{1,40})?(?::=|=(?![=>]))/u;
@@ -38,8 +40,49 @@ export interface Place {
  * or "what opens showLogin", the names of code in it are looked for, the last one first.
  */
 export function placesNaming(name: string, snapshot: Snapshot, isShown: (path: string) => boolean): Place[] {
+  return [...placesHere(name, snapshot, isShown), ...placesElsewhere(name, snapshot)];
+}
+
+/** Those of the other repositories too. */
+export const allFiles = ({ files, others = [] }: Snapshot): SourceFile[] => [
+  ...files.values(),
+  ...others.flatMap((other) => [...other.snapshot.files.values()]),
+];
+
+/** The same in the other repositories of the product, with their name before the path. */
+export function placesElsewhere(name: string, { others = [] }: Snapshot): Place[] {
+  return others.flatMap((other) =>
+    placesHere(name, other.snapshot, () => false, conditionsAbove).map(({ path, lines }) => ({
+      path: `${path} (in the repository ${other.name})`,
+      lines,
+    })),
+  );
+}
+
+/** More lines to show for one that names something. */
+type Beside = (lines: string[], at: number) => { from: number; to: number }[];
+
+/**
+ * Nobody sees the rest of a file from another repository. What a value is made of is decided above the line: from where its
+ * function begins, and where the class or module begins its work.
+ */
+const conditionsAbove: Beside = (lines, at) => {
+  const starts = new Set([startOfFunction(lines, at), startOfWork(lines)]);
+  return [...starts].flatMap((from) => {
+    if (from === null) return [];
+    const end = endOfBlock(lines, from);
+    return [{ from, to: Math.min(from < at && at < end ? at : end, from + MOST_LINES_ABOVE) }];
+  });
+};
+
+export function placesHere(
+  name: string,
+  snapshot: Snapshot,
+  isShown: (path: string) => boolean,
+  beside: Beside = () => [],
+): Place[] {
   for (const wanted of [name.trim(), ...codeNamesIn(name).toReversed()]) {
-    const places = placesOf(wanted, snapshot, isShown);
+    const places = placesOf(wanted, snapshot, isShown, beside);
     if (places.length > 0) return [...places, ...placesPuttingTogether(wanted, snapshot, isShown)];
   }
   return [];
@@ -91,7 +134,12 @@ function codeNamesIn(text: string): string[] {
 }
 
 /** Definitions first, then files that use the name, then those that only bring it in. */
-function placesOf(wanted: string, snapshot: Snapshot, isShown: (path: string) => boolean): Place[] {
+function placesOf(
+  wanted: string,
+  snapshot: Snapshot,
+  isShown: (path: string) => boolean,
+  beside: Beside,
+): Place[] {
   if (wanted.length < SHORTEST_NAME) return [];
   const found: (Place & { rank: number })[] = [];
   for (const { path, text } of snapshot.files.values()) {
@@ -117,6 +165,7 @@ function placesOf(wanted: string, snapshot: Snapshot, isShown: (path: string) =>
       .slice(0, MORE_IN_FILE);
     const spans = [
       { from: line - before, to: line + after },
+      ...beside(lines, line),
       ...more.map((index) => ({ from: index - AROUND_MORE.before, to: index + AROUND_MORE.after })),
     ];
     found.push({

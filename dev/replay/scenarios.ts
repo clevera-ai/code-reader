@@ -170,6 +170,32 @@ export const SCENARIOS: Record<string, (replay: Replay) => Promise<void>> = {
     replay.expect(replay.world.clevera.latest!.kind === "update", "an outage never leads to a full reading");
   },
 
+  /** Another repository to look things up in: out of reach, then there, then changed. */
+  async elsewhere(replay) {
+    const { world } = replay;
+    const lookUpIn = "acme/core";
+    const says = (text: string) => world.lastLog.includes(text);
+    await replay.goTo(replay.changeNumbers(replay.head), "another repository can't be had", 6, { lookUpIn });
+    replay.expect(says("Nothing could be looked up in acme/core"), "the run says what it went without");
+
+    const core = (seats: number) =>
+      commitWith(
+        replay.folder,
+        null,
+        new Map([["core/replaySeats.php", `<?php\n$replay_seats = ${seats};\n`]]),
+      );
+    const first = core(5);
+    world.otherHead = first;
+    await replay.goTo(replay.changeNumbers(replay.head), "another repository", 6, { lookUpIn });
+    replay.expect(says("Looks things up in acme/core too"), "the other repository is there");
+
+    world.otherHead = core(6);
+    world.archives.length = 0;
+    await replay.goTo(replay.changeNumbers(replay.head), "it changed", 6, { lookUpIn });
+    replay.expect(world.archives.includes(first), "a change there is held against what was there before");
+    world.otherHead = "";
+  },
+
   /** A menu item gets a new name in one file; a fact from another file mentions it. */
   async effects(replay) {
     const folder = replay.sourceFolder();

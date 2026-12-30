@@ -5,6 +5,8 @@
  *   of the same entry. So is its help text.
  * - Code gives up early: `if (!isActive) return;` above the line that was quoted, or where the file is started.
  */
+import { endOfBlock, hasWords, indentOf, startOfFunction, startOfWork } from "../select/blocks.ts";
+import { allFiles } from "../select/find-lines.ts";
 import { addTo } from "../select/lists.ts";
 import type { Fact, Snapshot, SourceFile } from "../types.ts";
 
@@ -21,10 +23,6 @@ const NAMES = /^[^\S\n]*["']?(?:label|title)["']?[^\S\n]*(?::|=>)[^"'`\n]*(["'`]
 const EMPTY = /(?::|=>)\s*(?:false|null|undefined|""|''|\[\s*\]|\{\s*\}|array\(\s*\))\s*,?\s*$/i;
 const GIVES_UP = /^\s*(?:\}?\s*(?:else\s+)?if\b|unless\b|guard\b)/;
 const LEAVES = /\b(?:return|exit|die|throw|raise|abort)\b/;
-const STARTS_FUNCTION =
-  /\bfunction\b|\bfn\b|\bdef\b|\bfunc\b|\bfun\b|=>\s*\{\s*$|^\s*(?:(?:public|private|protected|static|async|override|final)\s+)*[\w$]+\s*\([^;]*\)\s*(?::\s*[\w<>[\]| ]+)?\s*\{\s*$/;
-/** Where a class or a module begins its work. */
-const STARTS_FILE = /\b(?:__construct|constructor|__init__|initialize)\s*\(/;
 
 const MOST_LINES_OF_ENTRY = 8;
 const MOST_LINES_UP = 60;
@@ -51,7 +49,7 @@ export function aboutControls(fact: Fact, files: string[], snapshot: Snapshot): 
   for (const label of new Set([...fact.labels.slice(0, MOST_LABELS), ...settingsIn(fact, snapshot)])) {
     // A setting is often described in one file and acted on in another, which is where the fact comes from.
     const near = placesOfLabel(label, sources, snapshot);
-    const places = near.length > 0 ? near : placesOfLabel(label, snapshot.files.values(), snapshot);
+    const places = near.length > 0 ? near : placesOfLabel(label, allFiles(snapshot), snapshot);
     if (places.length > MOST_PLACES) continue;
     for (const { file, line } of places) {
       const beside = besideInEntry(file, line);
@@ -96,7 +94,7 @@ function settingsOf(snapshot: Snapshot): Set<string> {
   const known = settingNames.get(snapshot);
   if (known) return known;
   const names = new Set<string>();
-  for (const { text } of snapshot.files.values()) {
+  for (const { text } of allFiles(snapshot)) {
     for (const [, , written] of text.matchAll(NAMES)) {
       const name = snapshot.wording.map(({ texts }) => texts.get(written)).find(Boolean) ?? written;
       if (name.length >= SHORTEST_NAME) names.add(name);
@@ -142,12 +140,10 @@ export function labelsNowhere({ labels }: Fact, sources: SourceFile[], snapshot:
     const has = (text: string) => text.toLowerCase().includes(wanted);
     if (sources.some(({ text }) => has(text))) return false;
     if (snapshot.wording.some(({ texts }) => [...texts.values()].some(has))) return false;
-    return ![...snapshot.files.values()].some(({ text }) => has(text));
+    return !allFiles(snapshot).some(({ text }) => has(text));
   });
 }
 
-export const indentOf = (line: string): number => line.length - line.trimStart().length;
-const hasWords = (line: string): boolean => /[\p{L}\p{N}]/u.test(line);
 const told = (lines: string[]): string =>
   lines
     .map((line) => line.trim())
@@ -187,25 +183,9 @@ export function givesUpBefore({ text }: SourceFile, at: number): string[] {
   const lines = text.split("\n");
   const start = startOfFunction(lines, at);
   const found = start === null ? [] : checksIn(lines, start, at);
-  const begins = lines.findIndex((line) => STARTS_FILE.test(line) && STARTS_FUNCTION.test(line));
-  if (begins >= 0 && begins !== start) found.push(...checksIn(lines, begins, endOfBlock(lines, begins)));
+  const begins = startOfWork(lines);
+  if (begins !== null && begins !== start) found.push(...checksIn(lines, begins, endOfBlock(lines, begins)));
   return [...new Set(found)];
-}
-
-function startOfFunction(lines: string[], at: number): number | null {
-  let indent = indentOf(lines[at]);
-  for (let above = at - 1; above >= 0; above--) {
-    if (!hasWords(lines[above]) || indentOf(lines[above]) >= indent) continue;
-    indent = indentOf(lines[above]);
-    if (STARTS_FUNCTION.test(lines[above])) return above;
-  }
-  return null;
-}
-
-function endOfBlock(lines: string[], start: number): number {
-  const indent = indentOf(lines[start]);
-  const end = lines.findIndex((line, index) => index > start && hasWords(line) && indentOf(line) <= indent);
-  return end < 0 ? lines.length : end;
 }
 
 /** Only those that every line below depends on: directly in the function, and with nothing but leaving in them. */

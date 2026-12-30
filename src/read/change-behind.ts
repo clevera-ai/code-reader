@@ -15,6 +15,8 @@ const MOST_CHARACTERS_OF_CHANGE = 60_000;
 export const diffsOf = (reading: Reading): string[] => [
   ...reading.diffs.values(),
   ...[...reading.unitChanges.values()].flat().map(({ diff }) => diff),
+  // Among them those in other repositories.
+  ...[...reading.shownChanges.values()].flat(),
 ];
 
 /** What the reader is told about a correction of a known fact. */

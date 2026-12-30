@@ -64,12 +64,21 @@ for (const model of [reader, checker]) {
   model.ask = kept as typeof model.ask;
 }
 
+// OTHERS=acme/core=<clone>@<commit>,…: other repositories to look things up in.
+const others = await Promise.all(
+  (process.env.OTHERS?.split(",") ?? []).map(async (other) => {
+    const [name, place] = other.split("=");
+    const at = place.lastIndexOf("@");
+    return { name, snapshot: await readCommit(localArchive(place.slice(0, at)), place.slice(at + 1)) };
+  }),
+);
+
 const { reading, resumed } = await startReading({
   limits,
   reader,
   checker,
   saved: null,
-  snapshot: await readCommit(localArchive(clone), commit),
+  snapshot: { ...(await readCommit(localArchive(clone), commit)), others },
   known: before?.facts ?? [],
   gone: [],
   notes: before ? openNotes(before.result.sealed, treeOf(before.result.commit)) : null,

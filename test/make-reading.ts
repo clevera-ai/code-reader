@@ -41,6 +41,7 @@ export async function makeReading(
     unchecked: new Set(),
     diffs: new Map(Object.entries(diffs)),
     hasOldCode,
+    otherCommits: {},
   };
   return reading as Reading;
 }

@@ -91,6 +91,8 @@ Some of it is known before the first question, and goes along with it ([`hidden-
 
 When the deciding line reads a setting by its name in the code, [`behind-settings.ts`](../src/read/behind-settings.ts) finds the form that offers it: what it is called on screen, and what has to be chosen for it to show. The model is asked again when its answer says nothing about that.
 
+**Other repositories.** When your workflow file names some, [`fetch/other-repositories.ts`](../src/fetch/other-repositories.ts) reads them into memory like yours. They are only searched. [`other-code.ts`](../src/read/other-code.ts) finds the names that a fact's files share with them, however each side writes them (`max-seats`, `max_seats`), and tells the model, which may then ask for the lines. The safety check goes through their code too, so nothing from it leaves by way of a fact. Of a file there, the lines are shown from where their function and their class begin, because the conditions stand above. The first run that has another repository holds the known facts that share names with it against that code once ([`first-look.ts`](../src/read/first-look.ts)). A fact that such a line proves remembers the name; when the lines behind it are different in a later run, the fact is looked at again with what changed.
+
 A correction of a fact you approved has to keep everything that no changed line made false. [`kept-parts.ts`](../src/read/kept-parts.ts) lists what the new text leaves out, and each of those parts needs the line that ended it. Without one, a role, a plan, a condition or a value that went missing is put back as you approved it, and for anything else your text stays. When a correction doesn't hold, the news that had gone into it come back as facts of their own, so that no change is lost with it; and a correction that was proven once is not given up for a later one without proof. Nor does a fact go as a repeat of another one while it has a number that the other one lacks: a limit, a period or a price would be lost.
 
 Known facts that no change touched don't go through this. You approved them.
@@ -135,6 +137,7 @@ A name from your code may be in a fact only when your screens show it. Names of 
 | Facts that look like code are held back | [`protect/safety-check.ts`](../src/protect/safety-check.ts) | [`test/safety.ts`](../test/safety.ts) |
 | The model that checks the facts never gets your code | [`read/plan.ts`](../src/read/plan.ts), [`read/check-facts.ts`](../src/read/check-facts.ts) | the replay |
 | OpenAI is told not to store requests | [`outbound/openai.ts`](../src/outbound/openai.ts) (`store: false`) | |
+| Other repositories are searched only when the workflow file names them, and nothing from them leaves | [`fetch/other-repositories.ts`](../src/fetch/other-repositories.ts), [`read/other-code.ts`](../src/read/other-code.ts) | [`test/others.ts`](../test/others.ts) |
 | Clevera can't open the notes of a private repository | [`notes/seal.ts`](../src/notes/seal.ts) | [`test/seal.ts`](../test/seal.ts) |
 | No shared password | [`outbound/github-identity.ts`](../src/outbound/github-identity.ts) | the replay |
 | Your own key stays in the run | [`outbound/keys.ts`](../src/outbound/keys.ts) | |

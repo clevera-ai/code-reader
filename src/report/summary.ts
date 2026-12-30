@@ -54,6 +54,10 @@ export function resultText(result: Result, cause: StopCause | null): string[] {
   return lines;
 }
 
+/** The run goes on without them: `names` as they are in the workflow file. */
+export const missingText = (names: string[]): string =>
+  `Nothing could be looked up in ${names.map((name) => name.replace(/[^\w./@-]/g, "")).join(", ")}. Check the name under look-up-in and that the token in look-up-token may still read its contents; up to three repositories are searched. The facts were written without it.`;
+
 /** What the plan left out, for the people whose code it is. This stays in their GitHub run. */
 export function skippedText(plan: ReadingPlan): string {
   if (plan.skip.length === 0) return "";

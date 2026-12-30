@@ -12,6 +12,10 @@ export interface Settings {
   repositoryId: string;
   commit: string;
   gitHubToken: string;
+  /** Other repositories to look things up in: `acme/core`, or `acme/core@branch`. From the workflow file only, never from Clevera. */
+  lookUpIn: string[];
+  /** May read those; empty when they are public. */
+  lookUpToken: string;
   /** How long the run may take. Less than the time limit of the job in `read.yml`, so that it ends by itself. */
   minutes: number;
   version: string;
@@ -29,6 +33,8 @@ export function readSettings(env: NodeJS.ProcessEnv): Settings {
     repositoryId: env.GITHUB_REPOSITORY_ID ?? "",
     commit: env.GITHUB_SHA ?? "",
     gitHubToken: env.GITHUB_TOKEN ?? "",
+    lookUpIn: (env.CLEVERA_LOOK_UP_IN ?? "").split(/[\s,]+/).filter((name) => name !== ""),
+    lookUpToken: env.CLEVERA_LOOK_UP_TOKEN ?? "",
     minutes: Number(env.CLEVERA_MINUTES) || DEFAULT_MINUTES,
     version: about.version,
   };
