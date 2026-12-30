@@ -7,9 +7,6 @@
 
 This reader finds them **inside your own GitHub Actions run** and sends Clevera short, plain-language facts. **Your code is never sent to Clevera.** The files it selects go from your run straight to OpenAI, with detected secrets hidden. Everything the reader does is in this repository, so your team can check it: [How it works](docs/HOW-IT-WORKS.md) is a ten-minute tour of the code.
 
-> [!NOTE]
-> Code reading is in early testing and is not open to every Clevera workspace yet. Ask [support@clevera.ai](mailto:support@clevera.ai) about access.
-
 **Contents:** [How it works](#how-it-works) · [Set it up](#set-it-up) · [Preview](#see-what-would-be-read) · [What goes where](#what-goes-where) · [Security](#how-your-code-is-protected) · [What is read](#what-is-read) · [Options](#options) · [Versions](#versions) · [Problems](#if-something-goes-wrong)
 
 ## How it works
