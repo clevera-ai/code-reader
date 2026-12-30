@@ -109,7 +109,7 @@ function checkTexts(): void {
 
 function proofWith(control: string, line = LINE): object {
   const finished_by = { controls: [control], line };
-  const empty = { needs: [], way: [], gone: [], look_up: [], fact: [] };
+  const empty = { needs: [], there_for: [], way: [], gone: [], look_up: [], fact: [] };
   return { proofs: [{ ref: "f1", decided_by: LINE, met_at: LINE, finished_by, result: "right", ...empty }] };
 }
 

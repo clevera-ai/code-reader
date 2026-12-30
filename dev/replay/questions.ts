@@ -147,7 +147,7 @@ export function proofsOf(texts: string[], ask: string, random: () => number, hab
       const finished_by = { controls: [CONTROL], line };
       const changed = changedLineWith(change, [sentence, ...renames(change).flat()]);
       const way = changed === "" ? [] : [changed];
-      const empty = { needs: [], way, gone: [], look_up: [], fact: [] };
+      const empty = { needs: [], there_for: [], way, gone: [], look_up: [], fact: [] };
       return { ref, decided_by: line, met_at: line, finished_by, result, ...empty, ...more };
     };
     const newName = renames(change).find(([, name]) => sentence.includes(name))?.[1];

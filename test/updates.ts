@@ -91,7 +91,16 @@ async function entriesAfterCorrection() {
     finished_by: { controls: [], line: "" },
     way: [CHANGED_LINE],
   };
-  const proof = { ref: "f1", ...lines, needs: [], gone, result: "right", look_up: [], fact: [] };
+  const proof = {
+    ref: "f1",
+    ...lines,
+    needs: [],
+    there_for: [],
+    gone,
+    result: "right",
+    look_up: [],
+    fact: [],
+  };
   const reading = await makeReading({ [FILE]: LINE }, () => ({ proofs: [proof] }), {
     known: { known },
     diffs: { [FILE]: CHANGED_LINE },
@@ -106,7 +115,15 @@ async function entriesAfterCorrection() {
 async function checkCorrections(): Promise<void> {
   const correctedWith = async (answers: object[]) => {
     const proof = { ref: "f1", decided_by: LINE, met_at: LINE, finished_by: { controls: [], line: "" } };
-    const empty = { needs: [], way: [CHANGED_LINE], gone: [], result: "right", look_up: [], fact: [] };
+    const empty = {
+      needs: [],
+      there_for: [],
+      way: [CHANGED_LINE],
+      gone: [],
+      result: "right",
+      look_up: [],
+      fact: [],
+    };
     const reading = await makeReading(
       { [FILE]: LINE },
       () => ({ proofs: [{ ...proof, ...empty, ...answers.shift() }] }),

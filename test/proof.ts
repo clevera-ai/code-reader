@@ -1,11 +1,15 @@
 /** A new fact leaves only with lines from the code that prove it; the reader's answers are written here. */
+import { conditionsAround, kindsWithoutPlace, passedOver } from "../src/read/evidence-checks.ts";
 import { proveNewTexts } from "../src/read/prove.ts";
 import { ShownText } from "../src/read/quotes.ts";
 import { type Reading, tell, type ToldFact } from "../src/read/reading.ts";
+import { usesElsewhere } from "../src/select/openers.ts";
 import { withRelated } from "../src/update/whole-change.ts";
 import type { Fact } from "../src/types.ts";
+import type { Proof } from "../src/read/answers.ts";
 import { expect } from "./expect.ts";
 import { factSaying, makeReading } from "./make-reading.ts";
+import { snapshotOf } from "./make-snapshot.ts";
 
 const PAGE = "src/pages/seats.ts";
 const LINE = 'show("Seats"); if (used >= mostSeats()) refuse();';
@@ -13,7 +17,84 @@ const FILES = { [PAGE]: LINE, "src/plans/limits.ts": "export function mostSeats(
 const LIMIT = factSaying("A team has up to 5 seats.");
 const LONGER = factSaying("On Pro, a team has up to 5 seats.");
 
+/** Two of the three windows have the part, one of them only for songs. */
+const PART = "src/parts/schedule-form.js";
+const SHARED_PART = {
+  [PART]: `export const ScheduleForm = (props) => (
+  <p className="when">
+    When is this {props.kind} played?
+  </p>
+);`,
+  "src/pages/editor.js": `import ScheduleForm from "../parts/schedule-form";
+export const Editor = () => (
+  <main>
+    <Window
+      show={isSongOpen}
+    >
+      {song.isPublic && <Tab title="Times">
+        <ScheduleForm kind="song" />
+      </Tab>}
+    </Window>
+${"    <hr />\n".repeat(20)}    <Window show={isAlbumOpen}>
+      <Cover />
+    </Window>
+${"    <hr />\n".repeat(20)}    <Window
+      show={isAdvertOpen}
+    >
+${"      <hr />\n".repeat(20)}      <ScheduleForm kind="advert" />
+    </Window>
+  </main>
+);`,
+};
+
+async function checkSharedPart(): Promise<void> {
+  const snapshot = await snapshotOf(SHARED_PART);
+  const [use] = usesElsewhere([PART], snapshot);
+  expect(
+    "a shared part comes with every place that shows it, and what each stands in",
+    ["isSongOpen", "song.isPublic", 'kind="song"', "isAlbumOpen", "isAdvertOpen", 'kind="advert"'].map(
+      (text) => use.lines.includes(text),
+    ),
+    [true, true, true, false, true, true],
+  );
+  const editor = snapshot.files.get("src/pages/editor.js")!;
+  expect(
+    "a condition is seen in a plain script too, with an element on the same line",
+    conditionsAround('<ScheduleForm kind="song" />', [editor], snapshot),
+    ["song.isPublic"],
+  );
+  const proof = { decided_by: "", met_at: "When is this {props.kind} played?", needs: [], way: [] };
+  const noted = passedOver(
+    { ...proof, finished_by: { controls: [], line: "" } } as unknown as Proof,
+    [PART],
+    snapshot,
+  );
+  expect(
+    "a proof hears where the part it quotes is shown",
+    ['kind="song"', 'kind="advert"'].map((text) => noted.join(" ").includes(text)),
+    [true, true],
+  );
+  const objectionsTo = (...there_for: Proof["there_for"]) =>
+    kindsWithoutPlace({ ...proof, there_for } as unknown as Proof, [PART], snapshot).length;
+  const song = { what: "song", line: '<ScheduleForm kind="song" />' };
+  const advert = { what: "advert", line: "show={isAdvertOpen}" };
+  expect("kinds with a place of their own are fine", objectionsTo(song, advert), 0);
+  expect("so is one of them alone", objectionsTo(advert), 0);
+  expect("none named is not", objectionsTo(), 1);
+  expect(
+    "nor one whose window doesn't have the part",
+    objectionsTo(song, { what: "album", line: "<Window show={isAlbumOpen}>" }),
+    1,
+  );
+  expect(
+    "nor two names for one place",
+    objectionsTo(advert, { what: "item", line: '<ScheduleForm kind="advert" />' }),
+    1,
+  );
+}
+
 export async function checkProof(): Promise<void> {
+  await checkSharedPart();
   const menu = new ShownText([
     `<div v-if="mayEdit">\n  <hr>\n  <Item @click="remove">Delete it</Item>\n</div>`,
   ]);
@@ -111,6 +192,7 @@ async function readingAfter(
         met_at: LINE,
         finished_by: { controls: [], line: "" },
         needs: [],
+        there_for: [],
         way: [],
         gone: [],
         result: "right",

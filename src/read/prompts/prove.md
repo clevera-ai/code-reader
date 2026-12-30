@@ -14,6 +14,7 @@ Prove each one, under its name (f1, f2…). First copy the evidence from the cod
   - "need": anything else that must be true first, in the words for the field "needs". Go through these: a feature that has to be switched on, or that is off until somebody does, with the name the setting has on screen; the state or the kind of thing the control is offered for, such as only for public songs; another setting or an advanced mode that hides this one; something that must be set up before; the platform. Only what an ordinary customer would run into without knowing while looking at the button;
   - "obvious": a condition that goes without saying, as the rules put it. It is listed all the same, and won't be in the fact.
   They take the place of "roles", "plans" and "needs" in the fact; leave those three empty in a corrected one.
+- "there_for": only for a part, such as a tab, a form or a row, that the code puts on the screen in several places; else an empty list. One entry for every kind of thing that the fact, its steps or its "screen" says has it: "what" is the name the fact has for it, and "line" is the one that puts the part on the screen for this kind, or opens the window it is in there. Two names for one place are one kind: keep the exact one and not the general one, so "advert" and not "item". The part itself is no evidence: its words fit everything ("this item"), variables have general names, and it may handle a case that no screen brings about. A kind without a line isn't one: take it out of the fact, and never write "each", "any" or "the current" in its place. When the lines that would tell aren't shown, look the part up by its name.
 - "way" and "gone": only for facts that a change brought or corrected, as said there; else empty lists.
 - "result":
   - "right": the fact says exactly this, and calls each control, page, setting and command what the code calls it on screen.
@@ -28,7 +29,7 @@ Fix a fact when
 - the sentence begins with who may or what must be true first, instead of with what it is about, or explains what "needs" already say;
 - a role, plan, team or edition in it isn't really there; the rest of it stays;
 - it describes a label, page, number, default, setting, event or command in place of naming it. When the name can't be said, because it is one that only the code has, such as a variable of the server, drop a fact that is about nothing else, and call it "the server has it switched on" where it is a condition;
-- it tells the rule of one app, endpoint, plan or place as if it held for all: name the one it is from;
+- it tells the rule of one app, endpoint, plan or place as if it held for all: name the one it is from. It names no kind of thing that "there_for" has no line for;
 - it uses a word only programmers have, or says nothing one could act on, such as that a code must be valid;
 - "screen" or "area" is not where the customer meets it.
 {{last}}
