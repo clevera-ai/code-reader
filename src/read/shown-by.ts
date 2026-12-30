@@ -2,6 +2,7 @@
  * Where a component is put on the screen. A control may stand in its own file without any condition, while the page around it
  * shows that whole file only in table view, or only where the browser supports it.
  */
+import { isPlainScreen } from "../select/unused-parts.ts";
 import type { Snapshot, SourceFile } from "../types.ts";
 
 /** Files that lay out a screen, where a condition stands around what it hides. */
@@ -9,12 +10,9 @@ const SCREEN_FILE = /\.(?:vue|svelte|astro|tsx|jsx|html|erb|haml|twig|hbs|ejs|cs
 /** `<UserCard`, `<user-card`, `<app-user-card`, but not `<div` */
 const COMPONENT_TAG = /<([A-Z]\w+|[a-z]\w*(?:-\w+)+)\b/g;
 const HAS_COMPONENTS = /\.(?:vue|svelte|astro|tsx|jsx)$/i;
-/** Many React apps, and most plugins for WordPress, write their elements in files that end in `.js`. */
-const PLAIN_SCRIPT = /\.[cm]?js$/i;
-const LINE_WITH_ELEMENT = /^\s*(?:return\s*\(?\s*)?<(?:[A-Z][\w.]*|[a-z]+\s+className=)/m;
 
-const hasElements = ({ path, text }: SourceFile): boolean =>
-  PLAIN_SCRIPT.test(path) && LINE_WITH_ELEMENT.test(text);
+/** Many React apps, and most plugins for WordPress, write their elements in files that end in `.js`. */
+const hasElements = ({ path, text }: SourceFile): boolean => isPlainScreen(path, text);
 
 export const laysOutScreen = (file: SourceFile): boolean => SCREEN_FILE.test(file.path) || hasElements(file);
 

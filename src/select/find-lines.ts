@@ -14,6 +14,8 @@ export const LONGEST_LINE = 400;
 const AROUND_DEFINITION = { before: 3, after: 20 };
 /** Of a file that is asked for itself. */
 const LINES_OF_FILE = 120;
+/** An ending that more files have, such as `_id`, says nothing. */
+const MOST_FILES_WITH_PIECES = 3;
 const AROUND_USE = { before: 5, after: 5 };
 /** Of the other places in the same file: often one reads a setting and a later one acts on it. */
 const MORE_IN_FILE = 4;
@@ -38,9 +40,47 @@ export interface Place {
 export function placesNaming(name: string, snapshot: Snapshot, isShown: (path: string) => boolean): Place[] {
   for (const wanted of [name.trim(), ...codeNamesIn(name).toReversed()]) {
     const places = placesOf(wanted, snapshot, isShown);
-    if (places.length > 0) return places;
+    if (places.length > 0) return [...places, ...placesPuttingTogether(wanted, snapshot, isShown)];
   }
   return [];
+}
+
+/**
+ * `sorting_layout` may be read as `type() + "_layout"`: nobody writes the whole name but the one who defines it. So the lines
+ * that have its beginning or its end in quotes are shown too, as long as there are only a few.
+ */
+function placesPuttingTogether(
+  name: string,
+  snapshot: Snapshot,
+  isShown: (path: string) => boolean,
+): Place[] {
+  if (!/^[a-z0-9]+(?:[_-][a-z0-9]+)+$/i.test(name)) return [];
+  const cuts = [...name.matchAll(/[_-]/g)].map(({ index }) => index);
+  const pieces = cuts.flatMap((at) => [
+    `${name.slice(0, at + 1)}'`,
+    `${name.slice(0, at + 1)}"`,
+    `'${name.slice(at)}`,
+    `"${name.slice(at)}`,
+  ]);
+  const isWhole = (piece: string, line: string) =>
+    /["']$/.test(piece)
+      ? line.includes(`'${piece}`) || line.includes(`"${piece}`)
+      : line.includes(`${piece}'`) || line.includes(`${piece}"`);
+  const found: Place[] = [];
+  for (const { path, text } of snapshot.files.values()) {
+    if (isShown(path) || !pieces.some((piece) => text.includes(piece))) continue;
+    const lines = text.split("\n");
+    const at = lines.flatMap((line, index) =>
+      line.length <= LONGEST_LINE && pieces.some((piece) => isWhole(piece, line)) ? [index] : [],
+    );
+    if (at.length === 0) continue;
+    const spans = at
+      .slice(0, MORE_IN_FILE)
+      .map((index) => ({ from: index - AROUND_USE.before, to: index + AROUND_USE.after }));
+    found.push({ path, lines: excerptOf(lines, spans) });
+    if (found.length > MOST_FILES_WITH_PIECES) return [];
+  }
+  return withinLimit(found);
 }
 
 /** `showLogin`, `max_seats`, `MAX_SEATS`, `LoginView`, and not the words of a sentence. */

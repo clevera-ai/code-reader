@@ -7,12 +7,14 @@
  *
  * Known facts that no change touched don't come here: a person approved them.
  */
+import { behindSettings } from "./behind-settings.ts";
 import { placesNaming } from "../select/find-lines.ts";
 import { ruleFilesFor } from "./app-rules.ts";
 import { changeBehind, claimsTogether, diffsOf, namesBehindNews, questionAbout } from "./change-behind.ts";
 import { PROOFS, type ProofsAnswer } from "./answers.ts";
 import { kindsWithoutPlace, passedOver } from "./evidence-checks.ts";
 import { faultsIn } from "./faults.ts";
+import { aboutControls } from "./hidden-conditions.ts";
 import { inPartsThatFit, type Part, viewOf } from "./parts.ts";
 import {
   appRulesText,
@@ -83,7 +85,8 @@ async function proveGroup(reading: Reading, unit: Part, claims: Claim[]): Promis
   const notes = new Map<string, string>();
   for (const { told } of claims) {
     told.proven = false;
-    notes.set(told.id, faultsIn(told.fact).join(" "));
+    const hints = told.change === "new" ? aboutControls(told.fact, told.files, reading.snapshot) : "";
+    notes.set(told.id, [...faultsIn(told.fact), hints].join(" ").trim());
   }
   for (const name of namesBehindNews(reading, unit, claims)) {
     const isInView = (path: string) => unit.files.includes(path);
@@ -217,7 +220,10 @@ function settle(
     });
     if (fact) told.fact = fact;
     if (next.isFirst && told.change === "new")
-      objections.push(...passedOver(proof, told.files, reading.snapshot));
+      objections.push(
+        ...passedOver(proof, told.files, reading.snapshot),
+        ...behindSettings(proof, reading.snapshot),
+      );
     // After the last round a fact stays, as with other small objections.
     if (told.change === "new") objections.push(...kindsWithoutPlace(proof, told.files, reading.snapshot));
     told.proven = objections.length === 0 || (next.isLast && isUsable);

@@ -4,6 +4,7 @@
  * nonsense, and turns calls away when there are too many. And it has their habits: it calls a fact changed only because it
  * would word it differently or because a line near it changed, says that a new fact adds to one it has nothing to do with, and offers facts about code that nobody touched when it is asked what a change brought.
  */
+import { type Faults, NO_FAULTS } from "./faults.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import {
   blocksIn,
@@ -42,34 +43,13 @@ const completed = (text: string, input = 0, output = 0) => ({
 /** How often it gives in to a habit. */
 const HABIT = 0.2;
 
-export interface Faults {
-  /** Share of calls that end in a server error. */
-  fails: number;
-  /** Share of answers that are not what was asked for. */
-  nonsense: number;
-  /** Milliseconds of this computer's time an answer takes. */
-  slowMs: number;
-  /** Of the reader's own (faster) minutes; 0 for no limit. */
-  tokensPerMinute: number;
-  checkerIsDown: boolean;
-  /** What the reading model says an answer took, thinking included; 0 for the length of the answer. */
-  outputTokens: number;
-}
-
-export const NO_FAULTS: Faults = {
-  fails: 0,
-  nonsense: 0,
-  slowMs: 0,
-  tokensPerMinute: 0,
-  checkerIsDown: false,
-  outputTokens: 0,
-};
-
 export class FakeModels {
   faults: Faults = NO_FAULTS;
   oneIn = 4;
   calls = 0;
   limited = 0;
+  /** Questions at half the price that were sent away. */
+  sentAway = 0;
   inputTokens = 0;
   byName = new Map<string, number>();
   /** Questions with code in them that reached the model that must never see any. */
@@ -89,6 +69,12 @@ export class FakeModels {
     if (request.model === CHECKER.id) return this.#checker(request, response);
     const texts: string[] = request.input[0].content.map((part: { text: string }) => part.text);
     const tokens = Math.ceil(body.length / 4);
+    if (this.faults.noHalfPrice && request.service_tier === "flex") {
+      this.sentAway++;
+      return this.faults.noHalfPrice === "full"
+        ? send(response, 429, { error: { code: "flex_unavailable", message: "No capacity" } })
+        : send(response, 400, { error: { param: "service_tier", message: "Invalid service_tier argument" } });
+    }
     if (this.#isOverLimit(Math.max(tokens, request.max_output_tokens), response)) return;
     this.#count(request.text.format.name, tokens);
     if (this.faults.slowMs > 0) await pause(this.faults.slowMs * (0.5 + this.#random()));

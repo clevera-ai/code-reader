@@ -81,7 +81,9 @@ export class Pace {
 
 /** How one try went. */
 export type Try<Answer> =
-  { answer: Answer } | { limited: true; seconds: number | null } | { failed: true; seconds?: number };
+  | { answer: Answer }
+  | { limited: true; seconds: number | null }
+  | { failed: true; seconds?: number; isNoFault?: true };
 
 /** Asks until there is an answer. Waiting for a rate limit doesn't count as a failure; only the run's end stops it. */
 export async function persist<Answer>(
@@ -106,6 +108,8 @@ export async function persist<Answer>(
       pace.wasLimited(outcome.seconds);
       continue;
     }
+    // It can be asked again at once, in another way.
+    if (outcome.isNoFault) continue;
     failures++;
     if (failures < MOST_TRIES) await wait((outcome.seconds ?? 2 ** failures) * 1000);
   }
